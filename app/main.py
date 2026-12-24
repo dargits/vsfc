@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from .predictor import LABELS, Predictor
 from .api.analyses import router as analyses_router
 from .api.predict import router as predict_router
+from .api.reports import router as reports_router
 
 MAX_CHARS = 1000          # câu dài hơn vẫn xử lý nhưng có cảnh báo (mô hình chỉ đọc tối đa 96 token)
 MAX_FILE_MB = float(os.environ.get("MAX_FILE_MB", 5))
@@ -53,6 +54,7 @@ app = FastAPI(title="Phân tích phản hồi sinh viên", version="2.0", lifesp
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.include_router(predict_router)
 app.include_router(analyses_router)
+app.include_router(reports_router)
 
 
 def check_text(text: str):
