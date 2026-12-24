@@ -1,0 +1,52 @@
+"""Router `/api/predict`: phân tích một câu kèm tùy chọn tách nhiều ý (F3) và giải thích (F4)."""
+from __future__ import annotations
+
+import time
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from app.services.explain import explain_sentence
+from app.services.splitting import analyze_clauses
+
+router = APIRouter(prefix="/api", tags=["Dự đoán"])
+
+
+class PredictRequest(BaseModel):
+    text: str
+    explain: bool = False
+    split: bool = False
+
+
+@router.post("/predict")
+def api_predict(body: PredictRequest):
+    from app.main import check_text, get_predictor
+
+    text, warn = check_text(body.text)
+    pred = get_predictor()
+    t0 = time.perf_counter()
+    res = pred.predict([text])[0]
+    warn_list = list(warn)
+
+    if body.split:
+        sp = analyze_clauses(text, pred.predict)
+        res["nhieu_y"] = sp["nhieu_y"]
+        res["cac_y"] = sp["cac_y"]
+    else:
+        res["nhieu_y"] = False
+        res["cac_y"] = []
+
+    if body.explain:
+        ex = explain_sentence(text, pred, seg_text=res["sau_tien_xu_ly"])
+        res["giai_thich"] = ex["giai_thich"]
+        res["giai_thich_chu_de"] = ex["giai_thich_chu_de"]
+        res["giai_thich_da_cat"] = ex["da_cat"]
+        if ex["canh_bao_cat"]:
+            warn_list.append(ex["canh_bao_cat"])
+    else:
+        res["giai_thich"] = []
+        res["giai_thich_chu_de"] = []
+        res["giai_thich_da_cat"] = False
+
+    res["canh_bao"] = warn_list
+    res["thoi_gian_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    return res

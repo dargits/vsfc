@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .predictor import LABELS, Predictor
+from .api.predict import router as predict_router
 
 MAX_CHARS = 1000          # câu dài hơn vẫn xử lý nhưng có cảnh báo (mô hình chỉ đọc tối đa 96 token)
 MAX_FILE_MB = float(os.environ.get("MAX_FILE_MB", 5))
@@ -47,8 +48,9 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="Phân tích phản hồi sinh viên", version="1.0", lifespan=lifespan)
+app = FastAPI(title="Phân tích phản hồi sinh viên", version="2.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.include_router(predict_router)
 
 
 def check_text(text: str):
