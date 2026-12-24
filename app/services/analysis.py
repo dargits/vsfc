@@ -597,16 +597,7 @@ class AnalysisStore:
             options["cam_xuc"] = list(LABELS["cam_xuc"])
 
             elapsed = round(time.perf_counter() - t0, 2)
-            self._update_job(
-                aid,
-                trang_thai="hoan_thanh",
-                tien_do=100.0,
-                so_dong_da_xu_ly=n_valid,
-                thoi_gian_giay=elapsed,
-                bo_loc_tuy_chon=options,
-            )
-
-            # Lưu xuống đĩa (CSV UTF-8 + JSON)
+            # Ghi đầy đủ CSV + JSON xuống đĩa TRƯỚC khi chuyển trạng thái sang "hoan_thanh"
             folder = self.results_dir / aid
             folder.mkdir(parents=True, exist_ok=True)
             out_df.to_csv(folder / "rows.csv", index=False, encoding="utf-8")
@@ -615,11 +606,21 @@ class AnalysisStore:
             )
             with self._lock:
                 meta_snap = dict(self._jobs[aid])
-                self._cache[aid] = (out_df, clauses_all)
-                self._enforce_limit_locked()
+            meta_snap.update(
+                trang_thai="hoan_thanh",
+                tien_do=100.0,
+                so_dong_da_xu_ly=n_valid,
+                thoi_gian_giay=elapsed,
+                bo_loc_tuy_chon=options,
+            )
             (folder / "meta.json").write_text(
                 json.dumps(meta_snap, ensure_ascii=False, indent=2), encoding="utf-8"
             )
+            with self._lock:
+                self._cache[aid] = (out_df, clauses_all)
+                if aid in self._jobs:
+                    self._jobs[aid].update(meta_snap)
+                self._enforce_limit_locked()
         except Exception as exc:
             self._update_job(
                 aid,
