@@ -66,6 +66,15 @@ Hệ thống được tổ chức theo hướng tách biệt rõ tầng giao di�
 - Cố ý tạo các tín hiệu rõ ràng (học phần Mạng máy tính / GV A04 tăng mạnh tỉ lệ tiêu cực ở HK1 2025-2026; GV A01 được khen nhiều; GV A10 chỉ có 6 ý kiến dưới ngưỡng `MIN_N`; ~12% câu nhiều ý).
 - Luôn ghi rõ `"Dữ liệu minh họa – không phải khảo sát thật"` trong tệp dữ liệu, trên banner giao diện và trong tiêu đề báo cáo Word.
 
+### F7. Nhập dữ liệu từ Google Sheets (`app/services/gsheets.py`)
+- Cho phép dán đường dẫn Google Sheets đã bật chia sẻ *"Bất kỳ ai có đường liên kết"* (Người xem); hệ thống tự kiểm tra tên miền `docs.google.com` (chống SSRF), tách `spreadsheet_id` và `gid` rồi chuyển sang liên kết xuất CSV (`/export?format=csv&gid=...`).
+- Tự phát hiện trường hợp sheet chưa chia sẻ công khai (HTTP 401/403, chuyển hướng sang trang đăng nhập `accounts.google.com` hoặc nội dung trả về là HTML) để báo lỗi tiếng Việt rõ ràng. Đây là ngoại lệ duy nhất gọi mạng ra ngoài.
+
+### F8. Hàng đợi duyệt & Lưu bản sửa nhãn (`app/services/review.py`)
+- Liệt kê các câu cần ưu tiên kiểm tra: câu có độ tin cậy cảm xúc hoặc chủ đề thấp (`< REVIEW_LOW_CONF`, mặc định `0,6`) hoặc câu tiêu cực mạnh (`>= REVIEW_STRONG_NEG`, mặc định `0,85`).
+- Cho phép cán bộ khảo sát sửa lại nhãn cảm xúc/chủ đề trực tiếp trên giao diện; lưu bản sửa vào `CORRECTIONS_PATH` (mặc định `outputs/corrections.csv`, UTF-8 BOM) kèm nhãn mô hình, nhãn sửa và thời gian để tích lũy dữ liệu huấn luyện lại sau này.
+- Trên **Tổng quan**, tùy chọn **"Dùng nhãn đã sửa"** (`dung_nhan_da_sua=true`) áp dụng các bản sửa lên toàn bộ thống kê dashboard, vấn đề nổi bật và báo cáo Word/CSV.
+
 ---
 
 ## 3. Kết quả đo hiệu năng và bộ nhớ thực tế (CPU)
