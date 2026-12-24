@@ -12,6 +12,15 @@
     "môn này có 3 tín chỉ, học vào thứ hai",
   ];
 
+  const FILTER_LABELS = {
+    khoa: "Khoa/Bộ môn",
+    hoc_ky: "Học kỳ",
+    giang_vien: "Giảng viên",
+    hoc_phan: "Học phần",
+    chu_de: "Chủ đề",
+    cam_xuc: "Cảm xúc",
+  };
+
   const state = {
     view: "dashboard",
     analysisId: null,
@@ -46,6 +55,25 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
 
+  function setLoading(on) {
+    const el = $("top-loader");
+    if (el) el.classList.toggle("hidden", !on);
+  }
+
+  function toast(msg, type = "info") {
+    const box = $("toast-container");
+    if (!box) return;
+    const el = document.createElement("div");
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transition = "opacity 0.25s";
+      setTimeout(() => el.remove(), 260);
+    }, 3200);
+  }
+
   function chipHtml(label) {
     if (label === "Tiêu cực") return `<span class="chip chip-neg">▼ ${esc(label)}</span>`;
     if (label === "Tích cực") return `<span class="chip chip-pos">▲ ${esc(label)}</span>`;
@@ -74,7 +102,7 @@
     }
   }
 
-  /* Điều hướng */
+  /* Điều hướng & Mobile Sidebar */
   const VIEW_TITLES = {
     dashboard: "Tổng quan khảo sát",
     single: "Phân tích một câu",
@@ -83,6 +111,11 @@
     reports: "Xuất báo cáo tổng hợp",
     review: "Hàng đợi duyệt & sửa nhãn",
   };
+
+  function closeSidebar() {
+    $("sidebar").classList.remove("open");
+    $("sidebar-backdrop").classList.remove("open");
+  }
 
   function switchView(view) {
     state.view = view;
@@ -93,7 +126,7 @@
     document.querySelectorAll(".view-section").forEach((s) => {
       s.classList.toggle("hidden", s.id !== `view-${view}`);
     });
-    $("sidebar").classList.remove("open");
+    closeSidebar();
 
     if (view === "dashboard" && state.analysisId) {
       refreshDashboard();
@@ -125,22 +158,25 @@
 
   function renderHistory() {
     const box = $("history-list");
+    if ($("history-count")) $("history-count").textContent = String(state.history.length);
     if (!state.history.length) {
-      box.innerHTML = `<div class="muted" style="color:#9cb4cc;font-size:12px">Chưa có phiên nào</div>`;
+      box.innerHTML = `<div class="muted" style="color:#8ca8c4;font-size:12px">Chưa có phiên nào</div>`;
       return;
     }
     box.innerHTML = state.history
       .map((item) => {
         const active = item.id === state.analysisId ? "active" : "";
-        const tag = item.la_du_lieu_demo ? " [Minh họa]" : "";
+        const tag = item.la_du_lieu_demo ? " · Minh họa" : "";
+        const dotCls =
+          item.trang_thai === "hoan_thanh" ? "" : item.trang_thai === "loi" ? "err" : "running";
         const st =
           item.trang_thai === "hoan_thanh"
-            ? `${FMT_INT.format(item.so_dong_hop_le)} ý kiến`
+            ? `${FMT_INT.format(item.so_dong_hop_le)} ý kiến${tag}`
             : item.trang_thai === "loi"
-            ? "Lỗi"
+            ? "Lỗi xử lý"
             : `Đang xử lý (${FMT_DEC1.format(item.tien_do)}%)`;
         return `<button class="history-item ${active}" data-aid="${esc(item.id)}" title="${esc(item.ten_tep)}">
-          <span class="h-name">${esc(item.ten_tep)}${tag}</span>
+          <span class="h-name"><span class="status-dot ${dotCls}"></span>${esc(item.ten_tep)}</span>
           <span class="h-meta">${st}</span>
         </button>`;
       })
@@ -152,7 +188,10 @@
 
   async function selectAnalysis(id, goDashboard) {
     state.analysisId = id;
-    state.filters = { khoa: "", hoc_ky: "", giang_vien: "", hoc_phan: "", chu_de: "", cam_xuc: "", che_do: "cau", dung_nhan_da_sua: false };
+    state.filters = {
+      khoa: "", hoc_ky: "", giang_vien: "", hoc_phan: "",
+      chu_de: "", cam_xuc: "", che_do: "cau", dung_nhan_da_sua: false,
+    };
     if ($("chk-use-corrected")) $("chk-use-corrected").checked = false;
     state.rowsPage.offset = 0;
     state.rowsPage.q = "";
@@ -188,6 +227,42 @@
     document.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.mode === state.filters.che_do);
     });
+    renderActiveFilterPills();
+  }
+
+  function renderActiveFilterPills() {
+    const box = $("active-filters");
+    if (!box) return;
+    const pills = Object.entries(FILTER_LABELS)
+      .filter(([k]) => state.filters[k])
+      .map(([k, lbl]) => ({ key: k, label: lbl, val: state.filters[k] }));
+    if (state.filters.dung_nhan_da_sua) {
+      pills.push({ key: "dung_nhan_da_sua", label: "Nguồn nhãn", val: "Có áp dụng nhãn đã sửa" });
+    }
+    if (!pills.length) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    box.classList.remove("hidden");
+    box.innerHTML = pills
+      .map(
+        (p) => `<span class="filter-pill">${esc(p.label)}: ${esc(p.val)} <button type="button" data-rm-filter="${esc(p.key)}" aria-label="Bỏ lọc ${esc(p.label)}">×</button></span>`
+      )
+      .join("");
+    box.querySelectorAll("[data-rm-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.rmFilter;
+        if (k === "dung_nhan_da_sua") {
+          state.filters.dung_nhan_da_sua = false;
+          if ($("chk-use-corrected")) $("chk-use-corrected").checked = false;
+        } else {
+          state.filters[k] = "";
+        }
+        state.rowsPage.offset = 0;
+        refreshDashboard();
+      });
+    });
   }
 
   async function refreshDashboard() {
@@ -199,6 +274,7 @@
     $("dash-empty").classList.add("hidden");
     $("dash-content").classList.remove("hidden");
     showErr("dash-err", "");
+    setLoading(true);
     try {
       const data = await API.getDashboard(state.analysisId, state.filters);
       state.dashboard = data;
@@ -206,13 +282,15 @@
       await loadRowsPage();
     } catch (e) {
       showErr("dash-err", e.message);
+    } finally {
+      setLoading(false);
     }
   }
 
   function renderDashboard(d) {
-    // Banner dữ liệu minh họa
     $("demo-banner").classList.toggle("hidden", !d.la_du_lieu_demo);
-    $("dash-file-meta").textContent = `${d.ten_tep} · Phân tích lúc ${formatDate(d.thoi_gian_tao)} (${FMT_DEC1.format(d.thoi_gian_giay)} giây)`;
+    const fixedNote = d.tong_quan.so_dong_da_sua ? ` · Đã áp dụng ${FMT_INT.format(d.tong_quan.so_dong_da_sua)} bản sửa nhãn` : "";
+    $("dash-file-meta").textContent = `${d.ten_tep} · Phân tích lúc ${formatDate(d.thoi_gian_tao)} (${FMT_DEC1.format(d.thoi_gian_giay)} giây)${fixedNote}`;
 
     syncFilterControls(d.bo_loc_tuy_chon);
 
@@ -224,27 +302,31 @@
     const negL = d.nhan_chuan.cam_xuc[0];
     const neuL = d.nhan_chuan.cam_xuc[1];
     const posL = d.nhan_chuan.cam_xuc[2];
-    $("kpi-neg").textContent = FMT_DEC1.format(tq.cam_xuc_ti_le[negL] || 0) + "%";
+    const negPct = tq.cam_xuc_ti_le[negL] || 0;
+    const neuPct = tq.cam_xuc_ti_le[neuL] || 0;
+    const posPct = tq.cam_xuc_ti_le[posL] || 0;
+
+    $("kpi-neg").textContent = FMT_DEC1.format(negPct) + "%";
     $("kpi-neg-sub").textContent = `${FMT_INT.format(tq.cam_xuc_dem[negL] || 0)} ý kiến`;
-    $("kpi-neu").textContent = FMT_DEC1.format(tq.cam_xuc_ti_le[neuL] || 0) + "%";
+    $("kpi-neu").textContent = FMT_DEC1.format(neuPct) + "%";
     $("kpi-neu-sub").textContent = `${FMT_INT.format(tq.cam_xuc_dem[neuL] || 0)} ý kiến`;
-    $("kpi-pos").textContent = FMT_DEC1.format(tq.cam_xuc_ti_le[posL] || 0) + "%";
+    $("kpi-pos").textContent = FMT_DEC1.format(posPct) + "%";
     $("kpi-pos-sub").textContent = `${FMT_INT.format(tq.cam_xuc_dem[posL] || 0)} ý kiến`;
 
-    // Biểu đồ chủ đề
+    $("ratio-neg").style.width = `${negPct}%`;
+    $("ratio-neu").style.width = `${neuPct}%`;
+    $("ratio-pos").style.width = `${posPct}%`;
+
     AppCharts.renderTopicStacked("chart-topic", d.theo_chu_de, d.nhan_chuan);
 
-    // Biểu đồ xu hướng học kỳ
     const hasTrend = d.xu_huong_hoc_ky && d.xu_huong_hoc_ky.length >= 2;
     $("trend-card").classList.toggle("hidden", !hasTrend);
     if (hasTrend) {
       AppCharts.renderSemesterTrend("chart-trend", d.xu_huong_hoc_ky, d.nhan_chuan.chu_de);
     }
 
-    // Cảnh báo
     renderAlerts(d.canh_bao, d.nguong);
 
-    // Bảng xếp hạng
     const hasGv = d.xep_hang_giang_vien && d.xep_hang_giang_vien.length > 0;
     const hasHp = d.xep_hang_hoc_phan && d.xep_hang_hoc_phan.length > 0;
     $("rank-card").classList.toggle("hidden", !hasGv && !hasHp);
@@ -255,7 +337,7 @@
       $("tab-rank-hp").classList.toggle("hidden", !hasHp);
       $("tab-rank-gv").classList.toggle("active", state.rankTab === "giang_vien");
       $("tab-rank-hp").classList.toggle("active", state.rankTab === "hoc_phan");
-      $("rank-min-n-note").textContent = `Chỉ xếp hạng đối tượng có tối thiểu ${d.nguong.min_n} ý kiến.`;
+      $("rank-min-n-note").textContent = `Chỉ xếp hạng đối tượng có tối thiểu ${d.nguong.min_n} ý kiến · Bấm vào một dòng để lọc nhanh.`;
       renderRankingTable();
     }
   }
@@ -297,21 +379,45 @@
     tbody.innerHTML = sorted
       .map((r) => {
         if (!r.du_du_lieu) {
-          return `<tr class="muted-row">
+          return `<tr class="muted-row clickable-row" data-rank-name="${esc(r.ten)}">
             <td><strong>${esc(r.ten)}</strong></td>
             <td class="num">${FMT_INT.format(r.so_y_kien)}</td>
-            <td colspan="3"><i>${esc(r.ghi_chu)}</i></td>
+            <td colspan="4"><i>${esc(r.ghi_chu)}</i></td>
           </tr>`;
         }
-        return `<tr>
+        const neuPct = Math.max(0, 100 - r.ti_le_tich_cuc - r.ti_le_tieu_cuc);
+        return `<tr class="clickable-row" data-rank-name="${esc(r.ten)}" title="Bấm để lọc dashboard theo ${esc(r.ten)}">
           <td><strong>${esc(r.ten)}</strong></td>
           <td class="num">${FMT_INT.format(r.so_y_kien)}</td>
-          <td class="num" style="color:var(--pos);font-weight:600">${FMT_DEC1.format(r.ti_le_tich_cuc)}%</td>
-          <td class="num" style="color:var(--neg);font-weight:600">${FMT_DEC1.format(r.ti_le_tieu_cuc)}%</td>
+          <td>
+            <div class="mini-bar" title="Tích cực ${FMT_DEC1.format(r.ti_le_tich_cuc)}% · Trung tính ${FMT_DEC1.format(neuPct)}% · Tiêu cực ${FMT_DEC1.format(r.ti_le_tieu_cuc)}%">
+              <div class="mb-pos" style="width:${r.ti_le_tich_cuc}%"></div>
+              <div class="mb-neu" style="width:${neuPct}%"></div>
+              <div class="mb-neg" style="width:${r.ti_le_tieu_cuc}%"></div>
+            </div>
+          </td>
+          <td class="num" style="color:var(--pos);font-weight:700">${FMT_DEC1.format(r.ti_le_tich_cuc)}%</td>
+          <td class="num" style="color:var(--neg);font-weight:700">${FMT_DEC1.format(r.ti_le_tieu_cuc)}%</td>
           <td>${r.ti_le_tieu_cuc >= state.dashboard.nguong.ti_le_tieu_cuc_canh_bao ? '<span class="chip chip-neg">Cần lưu ý</span>' : '<span class="chip chip-pos">Ổn định</span>'}</td>
         </tr>`;
       })
       .join("");
+
+    tbody.querySelectorAll("tr[data-rank-name]").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        const name = tr.dataset.rankName;
+        const fieldKey = state.rankTab === "giang_vien" ? "giang_vien" : "hoc_phan";
+        state.filters[fieldKey] = state.filters[fieldKey] === name ? "" : name;
+        state.rowsPage.offset = 0;
+        toast(
+          state.filters[fieldKey]
+            ? `Đã lọc theo ${FILTER_LABELS[fieldKey]}: ${name}`
+            : `Đã bỏ lọc ${FILTER_LABELS[fieldKey]}`,
+          "info"
+        );
+        refreshDashboard();
+      });
+    });
   }
 
   async function loadRowsPage() {
@@ -332,7 +438,7 @@
 
     const tbody = $("rows-tbody");
     if (!data.dong.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">Không có dòng nào khớp bộ lọc.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:22px">Không có dòng nào khớp bộ lọc.</td></tr>`;
       return;
     }
     tbody.innerHTML = data.dong
@@ -340,7 +446,7 @@
         const metaParts = [r.giang_vien, r.hoc_phan, r.hoc_ky].filter(Boolean);
         const multiHtml =
           r.nhieu_y && r.cac_y && r.cac_y.length
-            ? `<div style="margin-top:4px;font-size:12px;color:var(--muted)">
+            ? `<div style="margin-top:5px;font-size:12px;color:var(--muted)">
                 <span class="chip chip-acc">Nhiều ý (${r.cac_y.length})</span>
                 ${r.cac_y.map((c) => `<div style="margin-top:2px">• "${esc(c.van_ban)}" → ${esc(c.cam_xuc)} / ${esc(c.chu_de)}</div>`).join("")}
                </div>`
@@ -355,7 +461,7 @@
           <td class="num">${FMT_DEC1.format((r.cam_xuc_do_tin_cay || 0) * 100)}%</td>
           <td>${esc(r.chu_de)}</td>
           <td class="num">${FMT_DEC1.format((r.chu_de_do_tin_cay || 0) * 100)}%</td>
-          <td><button class="btn btn-sm explain-row-btn" data-text="${esc(r.y_kien)}">Giải thích</button></td>
+          <td><button class="btn btn-sm btn-soft explain-row-btn" data-text="${esc(r.y_kien)}">Giải thích</button></td>
         </tr>`;
       })
       .join("");
@@ -372,10 +478,20 @@
     const isNeg = predictedLabel === "Tiêu cực";
     const isPos = predictedLabel === "Tích cực";
 
+    const topPos = [...items]
+      .filter((x) => x.muc_do > 0.005)
+      .sort((a, b) => b.muc_do - a.muc_do)
+      .slice(0, 3);
+    const summaryHtml = topPos.length
+      ? `<div class="muted" style="margin-bottom:8px">Từ ảnh hưởng mạnh nhất: ${topPos
+          .map((t) => `<b>"${esc(t.tu.replace(/_/g, " "))}"</b> (+${FMT_DEC3.format(t.muc_do)})`)
+          .join(", ")}</div>`
+      : "";
+
     const tokensHtml = items
       .map((it) => {
         const norm = Math.min(1, Math.abs(it.muc_do) / maxAbs);
-        let bg = "rgba(127, 140, 141, 0.12)";
+        let bg = "rgba(127, 140, 141, 0.1)";
         if (it.muc_do > 0.002) {
           const alpha = (0.14 + norm * 0.52).toFixed(2);
           bg = isNeg
@@ -394,11 +510,11 @@
       .join("");
 
     const posSwatch = isNeg ? "rgba(192,57,43,0.45)" : isPos ? "rgba(46,139,87,0.45)" : "rgba(31,78,121,0.45)";
-    return `<div class="token-list">${tokensHtml}</div>
+    return `${summaryHtml}<div class="token-list">${tokensHtml}</div>
       <div class="explain-legend">
         <span><i class="swatch" style="background:${posSwatch}"></i>Đẩy về nhãn "${esc(predictedLabel)}" (càng đậm càng quan trọng)</span>
         <span><i class="swatch" style="background:rgba(211,84,0,0.35)"></i>Giảm xác suất nhãn dự đoán</span>
-        <span>Di chuột lên từng từ để xem mức thay đổi xác suất.</span>
+        <span>Di chuột lên từng từ để xem số liệu.</span>
       </div>`;
   }
 
@@ -410,14 +526,14 @@
       const warns = (r.canh_bao || []).map((w) => `<div class="warn-box">${esc(w)}</div>`).join("");
       const clausesHtml =
         r.nhieu_y && r.cac_y.length
-          ? `<div style="margin-top:12px"><b>Các ý đã tách (${r.cac_y.length}):</b>
+          ? `<div style="margin-top:14px"><b>Các ý đã tách (${r.cac_y.length}):</b>
               <div class="clause-list">
                 ${r.cac_y.map((c) => `<div class="clause-item"><span>"${esc(c.van_ban)}"</span><span>${chipHtml(c.cam_xuc)} ${chipHtml(c.chu_de)}</span></div>`).join("")}
               </div></div>`
           : "";
       $("modal-body").innerHTML = `
-        <div style="margin-bottom:10px"><b>Câu gốc:</b> ${esc(r.cau)}</div>
-        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        <div style="margin-bottom:10px;font-size:14.5px"><b>Câu gốc:</b> ${esc(r.cau)}</div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
           <span>Cảm xúc: ${chipHtml(r.cam_xuc)}</span>
           <span>Chủ đề: ${chipHtml(r.chu_de)}</span>
           <span class="muted">Thời gian: ${FMT_DEC1.format(r.thoi_gian_ms)} ms</span>
@@ -454,6 +570,7 @@
     const btn = $("btn-predict-one");
     btn.disabled = true;
     btn.textContent = "Đang phân tích…";
+    setLoading(true);
     try {
       const r = await API.predictOne({
         text,
@@ -496,7 +613,8 @@
       showErr("single-err", e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Phân tích";
+      btn.textContent = "Phân tích ngay";
+      setLoading(false);
     }
   }
 
@@ -525,6 +643,7 @@
       .map((row) => `<tr>${info.cac_cot.map((c) => `<td>${esc(row[c])}</td>`).join("")}</tr>`)
       .join("");
     $("preview-table").innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+    $("mapping-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   async function handleFileSelected(file) {
@@ -533,11 +652,20 @@
     if (!file) return;
     state.pendingFile = file;
     state.pendingGSheetUrl = "";
+    const selBadge = $("dropzone-selected");
+    if (selBadge) {
+      selBadge.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      selBadge.classList.remove("hidden");
+    }
+    setLoading(true);
     try {
       const info = await API.inspectFile(file);
       renderInspectMapping(info);
+      toast(`Đã đọc tệp ${info.ten_tep} (${FMT_INT.format(info.so_dong)} dòng)`, "ok");
     } catch (e) {
       showErr("upload-err", e.message);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -552,16 +680,19 @@
     const btn = $("btn-inspect-gsheet");
     btn.disabled = true;
     btn.textContent = "Đang đọc…";
+    setLoading(true);
     try {
       const info = await API.inspectGSheet(url);
       state.pendingFile = null;
       state.pendingGSheetUrl = url;
       renderInspectMapping(info);
+      toast(`Đã đọc Google Sheet (${FMT_INT.format(info.so_dong)} dòng)`, "ok");
     } catch (e) {
       showErr("upload-err", e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Đọc Google Sheet";
+      btn.textContent = "Đọc Sheet";
+      setLoading(false);
     }
   }
 
@@ -581,6 +712,7 @@
           clearInterval(state.pollTimer);
           state.pollTimer = null;
           $("progress-card").classList.add("hidden");
+          toast(`Hoàn tất phân tích ${FMT_INT.format(st.so_dong_hop_le)} ý kiến!`, "ok");
           await loadHistory(false);
           await selectAnalysis(aid, true);
         } else if (st.trang_thai === "loi") {
@@ -588,6 +720,7 @@
           state.pollTimer = null;
           $("progress-card").classList.add("hidden");
           showErr("upload-err", st.loi || "Phân tích thất bại.");
+          toast("Phân tích thất bại", "err");
         }
       } catch (e) {
         clearInterval(state.pollTimer);
@@ -629,7 +762,7 @@
   async function startDemoAnalysis() {
     showErr("upload-err", "");
     const btn = $("btn-demo-data");
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     try {
       const job = await API.startDemo();
       switchView("upload");
@@ -637,7 +770,7 @@
     } catch (e) {
       showErr("upload-err", e.message);
     } finally {
-      btn.disabled = false;
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -651,45 +784,55 @@
     $("issues-empty").classList.add("hidden");
     $("issues-content").classList.remove("hidden");
     showErr("issues-err", "");
+    setLoading(true);
     try {
       const data = await API.getIssues(state.analysisId, state.filters);
       state.issues = data;
       renderIssues();
     } catch (e) {
       showErr("issues-err", e.message);
+    } finally {
+      setLoading(false);
     }
   }
 
   function renderIssues() {
     if (!state.issues) return;
-    const activeFilters = Object.entries(state.filters)
-      .filter(([k, v]) => v && k !== "che_do")
-      .map(([k, v]) => `${k}: ${v}`);
+    const activeFilters = Object.entries(FILTER_LABELS)
+      .filter(([k]) => state.filters[k])
+      .map(([k, lbl]) => `${lbl}: ${state.filters[k]}`);
     $("issues-filter-summary").textContent =
       `Đang xét ${FMT_INT.format(state.issues.so_y_kien_xet)} ý kiến` +
       (activeFilters.length ? ` · Bộ lọc: ${activeFilters.join(", ")}` : " · Toàn bộ dữ liệu");
 
     const map = state.issues[state.issueMode] || {};
     const isNeg = state.issueMode === "van_de_noi_bat";
+    const barColor = isNeg ? "var(--neg)" : "var(--pos)";
     const grid = $("issues-grid");
     grid.innerHTML = Object.entries(map)
       .map(([topic, list]) => {
+        const maxPct = Math.max(10, ...list.map((it) => it.ti_le_phan_tram || 0));
         const body = !list.length
           ? `<div class="muted">Chưa có cụm từ nào xuất hiện từ ${state.issues.nguong_toi_thieu} lần trở lên.</div>`
           : list
-              .map(
-                (it) => `<div class="issue-item">
+              .map((it) => {
+                const w = Math.min(100, (it.ti_le_phan_tram / maxPct) * 100);
+                return `<div class="issue-item">
                   <div class="issue-head">
                     <span class="issue-term">${esc(it.hien_thi)}</span>
                     <span class="${isNeg ? "chip chip-neg" : "chip chip-pos"}">${FMT_INT.format(it.so_luot_nhac)} lượt · ${FMT_DEC1.format(it.ti_le_phan_tram)}%</span>
                   </div>
+                  <div class="issue-bar"><div style="width:${w.toFixed(1)}%;background:${barColor}"></div></div>
                   <ul class="issue-quotes">
                     ${(it.cau_tieu_bieu || [])
-                      .map((ex) => `<li>"${esc(ex.y_kien)}" <span class="muted">(${FMT_DEC1.format(ex.xac_suat * 100)}%)</span></li>`)
+                      .map((ex) => {
+                        const meta = [ex.giang_vien, ex.hoc_phan, ex.hoc_ky].filter(Boolean).join(" · ");
+                        return `<li>"${esc(ex.y_kien)}" <span class="muted">(${FMT_DEC1.format(ex.xac_suat * 100)}%${meta ? ` · ${esc(meta)}` : ""})</span></li>`;
+                      })
                       .join("")}
                   </ul>
-                </div>`
-              )
+                </div>`;
+              })
               .join("");
         return `<div class="card" style="margin-bottom:0">
           <div class="card-header"><h3 class="card-title">${esc(topic)}</h3></div>
@@ -711,9 +854,10 @@
     const d = state.dashboard;
     $("report-file-name").textContent = d.ten_tep + (d.la_du_lieu_demo ? " (Dữ liệu minh họa)" : "");
     $("report-count").textContent = `${FMT_INT.format(d.tong_quan.so_y_kien)} ý kiến (${d.tong_quan.che_do === "y" ? "theo ý" : "theo câu"})`;
-    const active = Object.entries(state.filters)
-      .filter(([k, v]) => v && k !== "che_do")
-      .map(([k, v]) => `${k} = ${v}`);
+    const active = Object.entries(FILTER_LABELS)
+      .filter(([k]) => state.filters[k])
+      .map(([k, lbl]) => `${lbl} = ${state.filters[k]}`);
+    if (state.filters.dung_nhan_da_sua) active.push("Áp dụng nhãn đã sửa");
     $("report-filters").textContent = active.length ? active.join(" · ") : "Không lọc (toàn bộ dữ liệu)";
     $("btn-download-docx").href = API.reportDocxUrl(state.analysisId, state.filters);
     $("btn-download-csv").href = API.exportCsvUrl(state.analysisId, state.filters);
@@ -729,6 +873,7 @@
     $("review-empty").classList.add("hidden");
     $("review-content").classList.remove("hidden");
     showErr("review-err", "");
+    setLoading(true);
     try {
       const data = await API.getReviewQueue(state.analysisId, { mode: state.reviewMode, limit: 100 });
       $("review-summary").textContent =
@@ -739,7 +884,7 @@
       };
       const tbody = $("review-tbody");
       if (!data.danh_sach.length) {
-        tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Không có câu nào trong danh sách duyệt theo bộ lọc này.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:22px">Không có câu nào trong danh sách duyệt theo bộ lọc này.</td></tr>`;
         return;
       }
       tbody.innerHTML = data.danh_sach
@@ -756,14 +901,14 @@
           return `<tr data-ridx="${idx}">
             <td>
               <div>${esc(it.y_kien)}</div>
-              <div class="muted" style="font-size:11.5px;margin-top:3px">${badge} · ${esc((it.ly_do || []).join(" · "))}</div>
+              <div class="muted" style="font-size:11.5px;margin-top:4px">${badge} · ${esc((it.ly_do || []).join(" · "))}</div>
             </td>
             <td>
               <div>${chipHtml(it.cam_xuc_mo_hinh)} (${FMT_DEC1.format(it.cam_xuc_do_tin_cay * 100)}%)</div>
-              <div class="muted" style="font-size:12px;margin-top:3px">${esc(it.chu_de_mo_hinh)} (${FMT_DEC1.format(it.chu_de_do_tin_cay * 100)}%)</div>
+              <div class="muted" style="font-size:12px;margin-top:4px">${esc(it.chu_de_mo_hinh)} (${FMT_DEC1.format(it.chu_de_do_tin_cay * 100)}%)</div>
             </td>
-            <td><select class="rv-cx" aria-label="Cảm xúc sửa">${cxOpts}</select></td>
-            <td><select class="rv-cd" aria-label="Chủ đề sửa">${cdOpts}</select></td>
+            <td><select class="rv-cx" aria-label="Cảm xúc sửa" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px">${cxOpts}</select></td>
+            <td><select class="rv-cd" aria-label="Chủ đề sửa" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px">${cdOpts}</select></td>
             <td><button type="button" class="btn btn-sm btn-primary rv-save-btn">Lưu</button></td>
           </tr>`;
         })
@@ -787,7 +932,7 @@
               id_phien: state.analysisId,
               row_id: it.row_id,
             });
-            btn.textContent = "✓ Đã lưu";
+            toast("Đã lưu bản sửa nhãn vào corrections.csv", "ok");
             await refreshReviewQueue();
           } catch (e) {
             showErr("review-err", e.message);
@@ -798,18 +943,22 @@
       });
     } catch (e) {
       showErr("review-err", e.message);
+    } finally {
+      setLoading(false);
     }
   }
 
   /* ================== KHỞI TẠO SỰ KIỆN ================== */
   async function init() {
-    // Điều hướng
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
-    $("menu-toggle").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+    $("menu-toggle").addEventListener("click", () => {
+      $("sidebar").classList.toggle("open");
+      $("sidebar-backdrop").classList.toggle("open");
+    });
+    $("sidebar-backdrop").addEventListener("click", closeSidebar);
 
-    // Nút chuyển nhanh từ trạng thái rỗng
     document.querySelectorAll("[data-go-upload]").forEach((b) =>
       b.addEventListener("click", () => switchView("upload"))
     );
@@ -817,7 +966,6 @@
       b.addEventListener("click", startDemoAnalysis)
     );
 
-    // Bộ lọc Dashboard
     const filterMap = [
       ["f-khoa", "khoa"],
       ["f-hoc-ky", "hoc_ky"],
@@ -841,9 +989,13 @@
       });
     });
     $("btn-reset-filters").addEventListener("click", () => {
-      state.filters = { khoa: "", hoc_ky: "", giang_vien: "", hoc_phan: "", chu_de: "", cam_xuc: "", che_do: "cau", dung_nhan_da_sua: false };
+      state.filters = {
+        khoa: "", hoc_ky: "", giang_vien: "", hoc_phan: "",
+        chu_de: "", cam_xuc: "", che_do: "cau", dung_nhan_da_sua: false,
+      };
       if ($("chk-use-corrected")) $("chk-use-corrected").checked = false;
       state.rowsPage.offset = 0;
+      toast("Đã đặt lại toàn bộ bộ lọc", "info");
       refreshDashboard();
     });
     if ($("chk-use-corrected")) {
@@ -860,7 +1012,6 @@
       });
     }
 
-    // Bảng xếp hạng
     $("tab-rank-gv").addEventListener("click", () => {
       state.rankTab = "giang_vien";
       $("tab-rank-gv").classList.add("active");
@@ -885,7 +1036,6 @@
       });
     });
 
-    // Tìm kiếm & phân trang bảng dòng
     let searchTimer = null;
     $("rows-search").addEventListener("input", (e) => {
       clearTimeout(searchTimer);
@@ -904,19 +1054,51 @@
       loadRowsPage();
     });
 
-    // Phân tích một câu
+    // Phân tích một câu + Ctrl+Enter + đếm ký tự
     $("single-examples").innerHTML = EXAMPLES.map(
       (ex) => `<button type="button" class="example-pill">${esc(ex)}</button>`
     ).join("");
     $("single-examples").querySelectorAll(".example-pill").forEach((b) => {
       b.addEventListener("click", () => {
         $("single-input").value = b.textContent;
+        $("single-char-count").textContent = `${b.textContent.length} ký tự`;
         runSinglePredict();
       });
     });
+    $("single-input").addEventListener("input", (e) => {
+      const len = e.target.value.length;
+      const el = $("single-char-count");
+      el.textContent = `${FMT_INT.format(len)} ký tự`;
+      el.style.color = len > 1000 ? "var(--neg)" : "";
+    });
+    $("single-input").addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        runSinglePredict();
+      }
+    });
     $("btn-predict-one").addEventListener("click", runSinglePredict);
 
-    // Tải tệp, Google Sheet & Demo
+    // Drag & drop upload zone
+    const dz = $("dropzone");
+    if (dz) {
+      ["dragenter", "dragover"].forEach((ev) => {
+        dz.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dz.classList.add("dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach((ev) => {
+        dz.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dz.classList.remove("dragover");
+        });
+      });
+      dz.addEventListener("drop", (e) => {
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) handleFileSelected(f);
+      });
+    }
     $("file-input").addEventListener("change", (e) => handleFileSelected(e.target.files[0]));
     if ($("btn-inspect-gsheet")) {
       $("btn-inspect-gsheet").addEventListener("click", handleInspectGSheet);
@@ -924,7 +1106,6 @@
     $("btn-start-analysis").addEventListener("click", startFileAnalysis);
     $("btn-demo-data").addEventListener("click", startDemoAnalysis);
 
-    // Vấn đề nổi bật
     document.querySelectorAll("[data-issue-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.issueMode = btn.dataset.issueMode;
@@ -933,19 +1114,20 @@
       });
     });
 
-    // Modal giải thích
     $("modal-close").addEventListener("click", () => $("modal-backdrop").classList.add("hidden"));
     $("modal-backdrop").addEventListener("click", (e) => {
       if (e.target === $("modal-backdrop")) $("modal-backdrop").classList.add("hidden");
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") $("modal-backdrop").classList.add("hidden");
+      if (e.key === "Escape") {
+        $("modal-backdrop").classList.add("hidden");
+        closeSidebar();
+      }
     });
 
-    // Tải thông tin mô hình & lịch sử
     try {
       const h = await API.health();
-      $("model-info").textContent = `Cảm xúc: ${h.mo_hinh.cam_xuc} · Chủ đề: ${h.mo_hinh.chu_de}`;
+      $("model-info").innerHTML = `<span class="dot"></span>Cảm xúc: ${esc(h.mo_hinh.cam_xuc)} · Chủ đề: ${esc(h.mo_hinh.chu_de)}`;
     } catch {
       $("model-info").textContent = "Không kết nối được máy chủ";
     }
