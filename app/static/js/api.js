@@ -50,6 +50,18 @@ window.API = (function () {
       return request("/api/analyses", { method: "POST", body: fd });
     },
     startDemo: () => request("/api/analyses/demo", { method: "POST" }),
+    inspectGSheet: (url) =>
+      request("/api/analyses/gsheet/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      }),
+    createGSheetAnalysis: (url, colMap) =>
+      request("/api/analyses/gsheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, ...colMap }),
+      }),
     getStatus: (id) => request(`/api/analyses/${encodeURIComponent(id)}/status`),
     getDashboard: (id, filters) =>
       request(`/api/analyses/${encodeURIComponent(id)}${buildQuery(filters)}`),

@@ -232,6 +232,14 @@
             <label for="file-input">Tệp khảo sát (.csv hoặc .xlsx)</label>
             <input type="file" id="file-input" accept=".csv,.xlsx">
           </div>
+          <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+          <div class="field">
+            <label for="gsheet-url">Hoặc dán liên kết Google Sheets (đã chia sẻ "Bất kỳ ai có đường liên kết")</label>
+            <div class="btn-row">
+              <input type="text" id="gsheet-url" placeholder="https://docs.google.com/spreadsheets/d/..." style="flex:1;min-width:240px">
+              <button type="button" class="btn" id="btn-inspect-gsheet">Đọc Google Sheet</button>
+            </div>
+          </div>
           <div id="upload-err" class="err-box hidden" role="alert"></div>
         </div>
 

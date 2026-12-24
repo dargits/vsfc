@@ -33,6 +33,7 @@
     rankSort: { key: "ti_le_tieu_cuc_thuc", dir: "desc" },
     rowsPage: { offset: 0, limit: 30, q: "", total: 0 },
     pendingFile: null,
+    pendingGSheetUrl: "",
     pollTimer: null,
     history: [],
   };
@@ -500,38 +501,67 @@
   }
 
   /* ================== TẢI DỮ LIỆU & TÁC VỤ NỀN ================== */
+  function renderInspectMapping(info) {
+    $("mapping-card").classList.remove("hidden");
+    $("inspect-summary").textContent = `Tệp: ${info.ten_tep} · ${FMT_INT.format(info.so_dong)} dòng · ${info.cac_cot.length} cột`;
+
+    const roles = [
+      ["map-y-kien", "y_kien", false],
+      ["map-giang-vien", "giang_vien", true],
+      ["map-hoc-phan", "hoc_phan", true],
+      ["map-khoa", "khoa", true],
+      ["map-hoc-ky", "hoc_ky", true],
+    ];
+    roles.forEach(([elId, role, optional]) => {
+      const sel = $(elId);
+      sel.innerHTML =
+        (optional ? `<option value="">(Không sử dụng)</option>` : "") +
+        info.cac_cot.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      sel.value = info.goi_y_cot[role] || "";
+    });
+
+    const head = `<tr>${info.cac_cot.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>`;
+    const body = info.mau_dong
+      .map((row) => `<tr>${info.cac_cot.map((c) => `<td>${esc(row[c])}</td>`).join("")}</tr>`)
+      .join("");
+    $("preview-table").innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+  }
+
   async function handleFileSelected(file) {
     showErr("upload-err", "");
     $("mapping-card").classList.add("hidden");
     if (!file) return;
     state.pendingFile = file;
+    state.pendingGSheetUrl = "";
     try {
       const info = await API.inspectFile(file);
-      $("mapping-card").classList.remove("hidden");
-      $("inspect-summary").textContent = `Tệp: ${info.ten_tep} · ${FMT_INT.format(info.so_dong)} dòng · ${info.cac_cot.length} cột`;
-
-      const roles = [
-        ["map-y-kien", "y_kien", false],
-        ["map-giang-vien", "giang_vien", true],
-        ["map-hoc-phan", "hoc_phan", true],
-        ["map-khoa", "khoa", true],
-        ["map-hoc-ky", "hoc_ky", true],
-      ];
-      roles.forEach(([elId, role, optional]) => {
-        const sel = $(elId);
-        sel.innerHTML =
-          (optional ? `<option value="">(Không sử dụng)</option>` : "") +
-          info.cac_cot.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-        sel.value = info.goi_y_cot[role] || "";
-      });
-
-      const head = `<tr>${info.cac_cot.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>`;
-      const body = info.mau_dong
-        .map((row) => `<tr>${info.cac_cot.map((c) => `<td>${esc(row[c])}</td>`).join("")}</tr>`)
-        .join("");
-      $("preview-table").innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+      renderInspectMapping(info);
     } catch (e) {
       showErr("upload-err", e.message);
+    }
+  }
+
+  async function handleInspectGSheet() {
+    showErr("upload-err", "");
+    $("mapping-card").classList.add("hidden");
+    const url = ($("gsheet-url").value || "").trim();
+    if (!url) {
+      showErr("upload-err", "Vui lòng dán liên kết Google Sheets trước.");
+      return;
+    }
+    const btn = $("btn-inspect-gsheet");
+    btn.disabled = true;
+    btn.textContent = "Đang đọc…";
+    try {
+      const info = await API.inspectGSheet(url);
+      state.pendingFile = null;
+      state.pendingGSheetUrl = url;
+      renderInspectMapping(info);
+    } catch (e) {
+      showErr("upload-err", e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Đọc Google Sheet";
     }
   }
 
@@ -571,8 +601,8 @@
 
   async function startFileAnalysis() {
     showErr("upload-err", "");
-    if (!state.pendingFile) {
-      showErr("upload-err", "Vui lòng chọn tệp CSV hoặc Excel (.xlsx) trước.");
+    if (!state.pendingFile && !state.pendingGSheetUrl) {
+      showErr("upload-err", "Vui lòng chọn tệp CSV/Excel hoặc đọc liên kết Google Sheets trước.");
       return;
     }
     const colMap = {
@@ -585,7 +615,9 @@
     const btn = $("btn-start-analysis");
     btn.disabled = true;
     try {
-      const job = await API.createAnalysis(state.pendingFile, colMap);
+      const job = state.pendingGSheetUrl
+        ? await API.createGSheetAnalysis(state.pendingGSheetUrl, colMap)
+        : await API.createAnalysis(state.pendingFile, colMap);
       startPolling(job.id);
     } catch (e) {
       showErr("upload-err", e.message);
@@ -884,8 +916,11 @@
     });
     $("btn-predict-one").addEventListener("click", runSinglePredict);
 
-    // Tải tệp & Demo
+    // Tải tệp, Google Sheet & Demo
     $("file-input").addEventListener("change", (e) => handleFileSelected(e.target.files[0]));
+    if ($("btn-inspect-gsheet")) {
+      $("btn-inspect-gsheet").addEventListener("click", handleInspectGSheet);
+    }
     $("btn-start-analysis").addEventListener("click", startFileAnalysis);
     $("btn-demo-data").addEventListener("click", startDemoAnalysis);
 

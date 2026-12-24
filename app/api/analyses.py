@@ -8,8 +8,10 @@ import os
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from pydantic import BaseModel
 
 from app.services.analysis import AnalysisStore, build_units_df, compute_dashboard
+from app.services.gsheets import fetch_google_sheet_csv
 from app.services.io_files import ALL_ROLES, guess_columns, read_tabular_bytes
 from app.services.issues import mine_issues_and_strengths
 from app.services.review import apply_corrections_to_df, load_corrections_map
@@ -109,6 +111,84 @@ async def create_analysis(
     job = get_store().start_job(
         df=df,
         filename=file.filename or "khao_sat",
+        column_map=col_map,
+        predictor=get_predictor(),
+        is_demo=False,
+    )
+    return {
+        "id": job["id"],
+        "trang_thai": job["trang_thai"],
+        "so_dong": job["so_dong"],
+        "so_dong_hop_le": job["so_dong_hop_le"],
+        "cot_anh_xa": job["cot_anh_xa"],
+    }
+
+
+class GSheetInspectIn(BaseModel):
+    url: str
+
+
+class GSheetAnalysisIn(BaseModel):
+    url: str
+    y_kien: str = ""
+    giang_vien: str = ""
+    hoc_phan: str = ""
+    khoa: str = ""
+    hoc_ky: str = ""
+
+
+@router.post("/gsheet/inspect")
+def inspect_gsheet(body: GSheetInspectIn):
+    """F7 – Đọc trước Google Sheet đã chia sẻ công khai để gợi ý ghép cột."""
+    try:
+        raw, fname = fetch_google_sheet_csv(body.url)
+        df = read_tabular_bytes(raw, fname)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    _check_upload_limits(raw, len(df))
+    guessed = guess_columns(df)
+    return {
+        "ten_tep": fname,
+        "so_dong": int(len(df)),
+        "cac_cot": list(df.columns),
+        "goi_y_cot": guessed,
+        "mau_dong": df.head(5).to_dict("records"),
+    }
+
+
+@router.post("/gsheet")
+def create_gsheet_analysis(body: GSheetAnalysisIn):
+    """F7 – Tải CSV từ Google Sheet công khai và khởi chạy tác vụ phân tích nền."""
+    from app.main import get_predictor
+
+    try:
+        raw, fname = fetch_google_sheet_csv(body.url)
+        df = read_tabular_bytes(raw, fname)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    _check_upload_limits(raw, len(df))
+
+    guessed = guess_columns(df)
+    col_map = {
+        "y_kien": body.y_kien.strip() or guessed["y_kien"],
+        "giang_vien": body.giang_vien.strip(),
+        "hoc_phan": body.hoc_phan.strip(),
+        "khoa": body.khoa.strip(),
+        "hoc_ky": body.hoc_ky.strip(),
+    }
+    if not any([body.y_kien.strip(), body.giang_vien.strip(), body.hoc_phan.strip(), body.khoa.strip(), body.hoc_ky.strip()]):
+        col_map = guessed
+
+    if not col_map["y_kien"] or col_map["y_kien"] not in df.columns:
+        raise HTTPException(400, f"Không tìm thấy cột phản hồi '{col_map['y_kien']}'.")
+    for role in ALL_ROLES:
+        cname = col_map[role]
+        if cname and cname not in df.columns:
+            raise HTTPException(400, f"Không tìm thấy cột '{cname}' cho trường '{role}'.")
+
+    job = get_store().start_job(
+        df=df,
+        filename=fname,
         column_map=col_map,
         predictor=get_predictor(),
         is_demo=False,
