@@ -1,188 +1,338 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phân tích phản hồi sinh viên</title>
-<style>
-  :root { --bg:#f5f6f8; --card:#fff; --ink:#1f2933; --muted:#616e7c; --line:#e1e5ea; --acc:#1f4e79;
-          --neg:#c0392b; --neu:#7f8c8d; --pos:#2e8b57; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:"Segoe UI", Roboto, Arial, sans-serif; background:var(--bg); color:var(--ink); }
-  header { background:var(--acc); color:#fff; padding:18px 24px; }
-  header h1 { margin:0; font-size:20px; font-weight:600; }
-  header p { margin:4px 0 0; font-size:13px; opacity:.85; }
-  main { max-width:980px; margin:20px auto; padding:0 16px; }
-  .tabs { display:flex; gap:4px; border-bottom:2px solid var(--line); }
-  .tab { padding:10px 18px; cursor:pointer; border:none; background:none; font-size:15px; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-2px; }
-  .tab.on { color:var(--acc); border-color:var(--acc); font-weight:600; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:18px; margin-top:16px; }
-  textarea { width:100%; min-height:90px; padding:10px; font:inherit; border:1px solid var(--line); border-radius:6px; resize:vertical; }
-  button.main { background:var(--acc); color:#fff; border:none; padding:10px 20px; border-radius:6px; font-size:15px; cursor:pointer; }
-  button.main:disabled { opacity:.5; cursor:wait; }
-  .ex { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
-  .ex span { font-size:13px; background:#eef2f6; padding:4px 10px; border-radius:12px; cursor:pointer; }
-  .row { display:flex; gap:16px; flex-wrap:wrap; }
-  .col { flex:1; min-width:260px; }
-  .label { font-size:22px; font-weight:600; margin:6px 0 10px; }
-  .bar { display:flex; align-items:center; gap:8px; font-size:13px; margin:4px 0; }
-  .bar .n { width:150px; color:var(--muted); }
-  .bar .t { flex:1; height:12px; background:#eef0f3; border-radius:6px; overflow:hidden; }
-  .bar .f { height:100%; background:var(--acc); }
-  .bar .v { width:48px; text-align:right; }
-  .muted { color:var(--muted); font-size:13px; }
-  .warn { background:#fff6e0; border:1px solid #f0d28a; padding:8px 12px; border-radius:6px; font-size:13px; margin-top:10px; }
-  .err { background:#fdecea; border:1px solid #f5b7b1; color:#922b21; padding:10px 12px; border-radius:6px; margin-top:12px; display:none; }
-  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
-  .stat { background:#f7f9fb; border:1px solid var(--line); border-radius:6px; padding:10px; }
-  .stat b { display:block; font-size:20px; }
-  .stack { display:flex; height:22px; border-radius:4px; overflow:hidden; background:#eef0f3; }
-  .stack div { height:100%; color:#fff; font-size:11px; display:flex; align-items:center; justify-content:center; }
-  .legend span { display:inline-flex; align-items:center; gap:4px; margin-right:14px; font-size:13px; }
-  .legend i { width:12px; height:12px; border-radius:2px; display:inline-block; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th, td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
-  th { background:#f2f2f2; position:sticky; top:0; }
-  .tablewrap { max-height:360px; overflow:auto; border:1px solid var(--line); border-radius:6px; }
-  .chip { padding:2px 8px; border-radius:10px; color:#fff; font-size:12px; white-space:nowrap; }
-  select, input[type=file] { font:inherit; padding:6px; }
-  .hidden { display:none; }
-  footer { text-align:center; color:var(--muted); font-size:12px; margin:30px 0; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phân tích phản hồi sinh viên</title>
+  <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
-<header>
-  <h1>Phân tích cảm xúc và chủ đề phản hồi sinh viên</h1>
-  <p>Đồ án tốt nghiệp – Bàn Hữu Sự · <span id="modelinfo">đang nạp mô hình…</span></p>
-</header>
-<main>
-  <div class="tabs">
-    <button class="tab on" data-t="one">Phân tích một câu</button>
-    <button class="tab" data-t="file">Phân tích tệp khảo sát</button>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Điều hướng chính">
+    <div class="brand">
+      <h1>Phân tích phản hồi sinh viên</h1>
+      <div class="sub">Công cụ tổng hợp khảo sát nội bộ</div>
+    </div>
+    <nav class="nav">
+      <button type="button" class="nav-btn active" data-view="dashboard"><span class="nav-icon">📊</span>Tổng quan</button>
+      <button type="button" class="nav-btn" data-view="single"><span class="nav-icon">💬</span>Phân tích một câu</button>
+      <button type="button" class="nav-btn" data-view="upload"><span class="nav-icon">📂</span>Tải dữ liệu</button>
+      <button type="button" class="nav-btn" data-view="issues"><span class="nav-icon">🔎</span>Vấn đề nổi bật</button>
+      <button type="button" class="nav-btn" data-view="reports"><span class="nav-icon">📄</span>Báo cáo</button>
+    </nav>
+    <div class="history-box">
+      <div class="history-title">Phiên phân tích gần đây</div>
+      <div class="history-list" id="history-list"></div>
+    </div>
+  </aside>
+
+  <div class="content-wrap">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Mở trình đơn">☰ Menu</button>
+        <h2 class="topbar-title" id="topbar-title">Tổng quan khảo sát</h2>
+      </div>
+      <span class="model-pill" id="model-info">Đang kiểm tra mô hình…</span>
+    </header>
+
+    <main class="main-area">
+      <!-- ==================== TỔNG QUAN ==================== -->
+      <section id="view-dashboard" class="view-section">
+        <div id="dash-empty" class="empty-state">
+          <h3>Chưa có dữ liệu khảo sát nào được mở</h3>
+          <p>Tải tệp khảo sát CSV / Excel (.xlsx) hoặc mở ngay bộ dữ liệu minh họa để khám phá dashboard.</p>
+          <div class="btn-row" style="justify-content:center">
+            <button type="button" class="btn btn-primary" data-go-upload>Tải tệp khảo sát</button>
+            <button type="button" class="btn" data-go-demo>Dùng dữ liệu minh họa</button>
+          </div>
+        </div>
+
+        <div id="dash-content" class="hidden">
+          <div id="demo-banner" class="demo-banner hidden" role="status">
+            <span>⚠ Dữ liệu minh họa – không phải khảo sát thật</span>
+          </div>
+          <div id="dash-err" class="err-box hidden" role="alert"></div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Bộ lọc phân tích</h3>
+                <div class="muted" id="dash-file-meta"></div>
+              </div>
+              <div class="btn-row">
+                <div class="seg-toggle" role="group" aria-label="Chế độ đếm">
+                  <button type="button" class="active" data-mode="cau">Đếm theo câu</button>
+                  <button type="button" data-mode="y">Đếm theo ý</button>
+                </div>
+                <button type="button" class="btn btn-sm" id="btn-reset-filters">Đặt lại bộ lọc</button>
+              </div>
+            </div>
+            <div class="filter-bar">
+              <div class="field"><label for="f-khoa">Khoa / Bộ môn</label><select id="f-khoa"></select></div>
+              <div class="field"><label for="f-hoc-ky">Học kỳ</label><select id="f-hoc-ky"></select></div>
+              <div class="field"><label for="f-giang-vien">Giảng viên</label><select id="f-giang-vien"></select></div>
+              <div class="field"><label for="f-hoc-phan">Học phần</label><select id="f-hoc-phan"></select></div>
+              <div class="field"><label for="f-chu-de">Chủ đề</label><select id="f-chu-de"></select></div>
+              <div class="field"><label for="f-cam-xuc">Cảm xúc</label><select id="f-cam-xuc"></select></div>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi"><div class="kpi-label">Số ý kiến</div><div class="kpi-val" id="kpi-total">0</div><div class="kpi-sub" id="kpi-total-sub"></div></div>
+            <div class="kpi neg"><div class="kpi-label">Tiêu cực</div><div class="kpi-val" id="kpi-neg" style="color:var(--neg)">0%</div><div class="kpi-sub" id="kpi-neg-sub"></div></div>
+            <div class="kpi neu"><div class="kpi-label">Trung tính</div><div class="kpi-val" id="kpi-neu" style="color:var(--neu)">0%</div><div class="kpi-sub" id="kpi-neu-sub"></div></div>
+            <div class="kpi pos"><div class="kpi-label">Tích cực</div><div class="kpi-val" id="kpi-pos" style="color:var(--pos)">0%</div><div class="kpi-sub" id="kpi-pos-sub"></div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3 class="card-title">Tỉ lệ cảm xúc theo chủ đề</h3></div>
+              <div class="chart-box"><canvas id="chart-topic" aria-label="Biểu đồ cột chồng tỉ lệ cảm xúc theo chủ đề"></canvas></div>
+            </div>
+            <div class="card" id="trend-card">
+              <div class="card-header"><h3 class="card-title">Xu hướng tỉ lệ tiêu cực theo học kỳ</h3></div>
+              <div class="chart-box"><canvas id="chart-trend" aria-label="Biểu đồ đường tỉ lệ tiêu cực theo học kỳ"></canvas></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Cảnh báo cần lưu ý</h3>
+              <span class="muted" id="alerts-threshold"></span>
+            </div>
+            <div id="alerts-list" class="alert-list"></div>
+          </div>
+
+          <div class="card" id="rank-card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Bảng xếp hạng Giảng viên & Học phần</h3>
+                <div class="muted" id="rank-min-n-note"></div>
+              </div>
+              <div class="seg-toggle">
+                <button type="button" id="tab-rank-gv" class="active">Giảng viên</button>
+                <button type="button" id="tab-rank-hp">Học phần</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="sortable" data-sort="ten">Đối tượng ↕</th>
+                    <th class="num sortable" data-sort="so_y_kien">Số ý kiến ↕</th>
+                    <th class="num sortable" data-sort="ti_le_tich_cuc_thuc">Tích cực ↕</th>
+                    <th class="num sortable" data-sort="ti_le_tieu_cuc_thuc">Tiêu cực ↕</th>
+                    <th>Đánh giá</th>
+                  </tr>
+                </thead>
+                <tbody id="rank-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Chi tiết từng phản hồi</h3>
+                <div class="muted" id="rows-meta"></div>
+              </div>
+              <div class="btn-row">
+                <label class="hidden" for="rows-search">Tìm trong nội dung</label>
+                <input type="search" id="rows-search" placeholder="Tìm theo từ khóa…" style="padding:6px 10px;border:1px solid var(--line);border-radius:6px">
+                <button type="button" class="btn btn-sm" id="btn-prev-rows">← Trước</button>
+                <button type="button" class="btn btn-sm" id="btn-next-rows">Sau →</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nội dung phản hồi</th>
+                    <th>Cảm xúc</th>
+                    <th class="num">Độ tin cậy</th>
+                    <th>Chủ đề</th>
+                    <th class="num">Độ tin cậy</th>
+                    <th>Giải thích</th>
+                  </tr>
+                </thead>
+                <tbody id="rows-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PHÂN TÍCH MỘT CÂU ==================== -->
+      <section id="view-single" class="view-section hidden">
+        <div class="card">
+          <div class="field">
+            <label for="single-input">Nhập câu phản hồi tiếng Việt của sinh viên</label>
+            <textarea id="single-input" class="feedback-input" placeholder="Ví dụ: thầy dạy rất nhiệt tình nhưng phòng học nóng, máy chiếu mờ"></textarea>
+          </div>
+          <div class="examples" id="single-examples" aria-label="Câu ví dụ"></div>
+          <div class="btn-row" style="justify-content:space-between">
+            <div class="btn-row">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="checkbox" id="chk-split" checked> Tách câu nhiều ý
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="checkbox" id="chk-explain" checked> Giải thích từng từ (occlusion)
+              </label>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-predict-one">Phân tích</button>
+          </div>
+          <div id="single-err" class="err-box hidden" role="alert"></div>
+        </div>
+
+        <div id="single-result" class="hidden">
+          <div class="card">
+            <div class="grid-2">
+              <div>
+                <div class="muted">Cảm xúc dự đoán</div>
+                <div style="margin:6px 0 10px" id="res-cx-chip"></div>
+                <div id="res-cx-bars"></div>
+              </div>
+              <div>
+                <div class="muted">Chủ đề dự đoán</div>
+                <div style="margin:6px 0 10px" id="res-cd-chip"></div>
+                <div id="res-cd-bars"></div>
+              </div>
+            </div>
+            <div class="muted" id="res-seg" style="margin-top:12px"></div>
+            <div id="res-warnings"></div>
+          </div>
+
+          <div class="card hidden" id="res-split-box">
+            <h3 class="card-title">Câu có nhiều ý khác nhau</h3>
+            <div class="clause-list" id="res-clauses"></div>
+          </div>
+
+          <div class="card hidden" id="res-explain-box">
+            <h3 class="card-title" style="margin-bottom:8px">Giải thích mức độ ảnh hưởng từng từ (Cảm xúc)</h3>
+            <div id="res-explain-cx"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TẢI DỮ LIỆU ==================== -->
+      <section id="view-upload" class="view-section hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Bước 1: Chọn tệp khảo sát CSV hoặc Excel (.xlsx)</h3>
+              <div class="muted">Hỗ trợ tối đa 5 MB và 5.000 dòng. Tệp lớn được xử lý nền không làm gián đoạn trình duyệt.</div>
+            </div>
+            <button type="button" class="btn" id="btn-demo-data">✨ Dùng dữ liệu minh họa (1.500 dòng)</button>
+          </div>
+          <div class="field">
+            <label for="file-input">Tệp khảo sát (.csv hoặc .xlsx)</label>
+            <input type="file" id="file-input" accept=".csv,.xlsx">
+          </div>
+          <div id="upload-err" class="err-box hidden" role="alert"></div>
+        </div>
+
+        <div class="card hidden" id="progress-card" role="status">
+          <h3 class="card-title">Đang phân tích tệp khảo sát…</h3>
+          <div class="progress-wrap"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+          <div class="muted" id="progress-text"></div>
+        </div>
+
+        <div class="card hidden" id="mapping-card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Bước 2: Kiểm tra ghép cột</h3>
+              <div class="muted" id="inspect-summary"></div>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-start-analysis">Bắt đầu phân tích</button>
+          </div>
+          <div class="filter-bar" style="margin-bottom:14px">
+            <div class="field"><label for="map-y-kien">Cột phản hồi (bắt buộc)</label><select id="map-y-kien"></select></div>
+            <div class="field"><label for="map-giang-vien">Cột Giảng viên (tùy chọn)</label><select id="map-giang-vien"></select></div>
+            <div class="field"><label for="map-hoc-phan">Cột Học phần (tùy chọn)</label><select id="map-hoc-phan"></select></div>
+            <div class="field"><label for="map-khoa">Cột Khoa / Bộ môn (tùy chọn)</label><select id="map-khoa"></select></div>
+            <div class="field"><label for="map-hoc-ky">Cột Học kỳ (tùy chọn)</label><select id="map-hoc-ky"></select></div>
+          </div>
+          <div class="muted" style="margin-bottom:6px">Xem trước 5 dòng đầu tiên:</div>
+          <div class="table-wrap"><table id="preview-table"></table></div>
+        </div>
+      </section>
+
+      <!-- ==================== VẤN ĐỀ NỔI BẬT ==================== -->
+      <section id="view-issues" class="view-section hidden">
+        <div id="issues-empty" class="empty-state">
+          <h3>Chưa có dữ liệu khảo sát</h3>
+          <p>Hãy tải tệp khảo sát hoặc mở dữ liệu minh họa để trích vấn đề nổi bật và điểm mạnh theo từng chủ đề.</p>
+          <button type="button" class="btn btn-primary" data-go-upload>Tải tệp khảo sát</button>
+        </div>
+
+        <div id="issues-content" class="hidden">
+          <div class="card">
+            <div class="card-header" style="margin-bottom:0">
+              <div>
+                <h3 class="card-title">Trích cụm từ nổi bật theo chủ đề (Log-odds)</h3>
+                <div class="muted" id="issues-filter-summary"></div>
+              </div>
+              <div class="seg-toggle">
+                <button type="button" class="active" data-issue-mode="van_de_noi_bat">Vấn đề nổi bật (Tiêu cực)</button>
+                <button type="button" data-issue-mode="diem_manh">Điểm mạnh được khen (Tích cực)</button>
+              </div>
+            </div>
+            <div id="issues-err" class="err-box hidden" role="alert"></div>
+          </div>
+          <div class="issue-topic-grid" id="issues-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== BÁO CÁO ==================== -->
+      <section id="view-reports" class="view-section hidden">
+        <div id="reports-empty" class="empty-state">
+          <h3>Chưa có phiên phân tích để xuất báo cáo</h3>
+          <p>Mở một phiên phân tích trước khi tải báo cáo Word (.docx) hoặc tệp dữ liệu kết quả (.csv).</p>
+          <button type="button" class="btn btn-primary" data-go-upload>Tải tệp khảo sát</button>
+        </div>
+
+        <div id="reports-content" class="hidden">
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:10px">Xuất báo cáo tổng hợp gửi Khoa / Giảng viên</h3>
+            <div class="info-box">
+              Báo cáo Word (.docx) tự động áp dụng đúng bộ lọc hiện tại trên trang <b>Tổng quan</b>, gồm: thông tin chung, biểu đồ cảm xúc theo chủ đề, vấn đề nổi bật &amp; điểm mạnh kèm câu trích, bảng xếp hạng, cảnh báo, xu hướng học kỳ và ghi chú phương pháp.
+            </div>
+            <table style="margin-bottom:16px">
+              <tbody>
+                <tr><th style="width:180px">Tệp khảo sát</th><td id="report-file-name"></td></tr>
+                <tr><th>Phạm vi số liệu</th><td id="report-count"></td></tr>
+                <tr><th>Bộ lọc đang áp dụng</th><td id="report-filters"></td></tr>
+              </tbody>
+            </table>
+            <div class="btn-row">
+              <a id="btn-download-docx" class="btn btn-primary" href="#" download>📄 Tải báo cáo Word (.docx)</a>
+              <a id="btn-download-csv" class="btn" href="#" download>📊 Tải dữ liệu kết quả (.csv UTF-8)</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      Mô hình huấn luyện trên bộ dữ liệu UIT-VSFC · Kết quả phân tích mang tính tham khảo hỗ trợ công tác khảo sát
+    </footer>
   </div>
+</div>
 
-  <section id="one">
-    <div class="card">
-      <textarea id="txt" placeholder="Nhập một câu phản hồi, ví dụ: thầy dạy rất nhiệt tình nhưng phòng học hơi nóng"></textarea>
-      <div class="ex" id="examples"></div>
-      <button class="main" id="go1">Phân tích</button>
-      <div class="err" id="err1"></div>
+<!-- Modal giải thích từng dòng -->
+<div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal">
+    <div class="card-header">
+      <h3 class="card-title" id="modal-title">Giải thích dự đoán câu phản hồi</h3>
+      <button type="button" class="btn btn-sm" id="modal-close" aria-label="Đóng">✕ Đóng</button>
     </div>
-    <div class="card hidden" id="res1">
-      <div class="row">
-        <div class="col"><div class="muted">Cảm xúc</div><div class="label" id="cx"></div><div id="cxbars"></div></div>
-        <div class="col"><div class="muted">Chủ đề</div><div class="label" id="cd"></div><div id="cdbars"></div></div>
-      </div>
-      <p class="muted" id="seg"></p>
-      <div id="warn1"></div>
-    </div>
-  </section>
+    <div id="modal-body"></div>
+  </div>
+</div>
 
-  <section id="file" class="hidden">
-    <div class="card">
-      <p class="muted" style="margin-top:0">Tệp CSV (tối đa 5 MB, 5.000 dòng). Trong Excel: <i>Lưu dưới dạng → CSV UTF-8</i>.</p>
-      <div class="row" style="align-items:center">
-        <input type="file" id="f" accept=".csv">
-        <label>Cột phản hồi: <select id="colsel"><option value="">(tự nhận)</option></select></label>
-        <button class="main" id="go2">Phân tích tệp</button>
-      </div>
-      <div class="err" id="err2"></div>
-    </div>
-    <div class="hidden" id="res2">
-      <div class="card">
-        <div class="stats">
-          <div class="stat"><span class="muted">Tổng số dòng</span><b id="s1"></b></div>
-          <div class="stat"><span class="muted">Đã phân tích</span><b id="s2"></b></div>
-          <div class="stat"><span class="muted">Dòng trống bỏ qua</span><b id="s3"></b></div>
-          <div class="stat"><span class="muted">Thời gian xử lý</span><b id="s4"></b></div>
-        </div>
-      </div>
-      <div class="card">
-        <b>Tỉ lệ cảm xúc theo chủ đề</b>
-        <div class="legend" style="margin:8px 0 12px">
-          <span><i style="background:var(--neg)"></i>Tiêu cực</span><span><i style="background:var(--neu)"></i>Trung tính</span><span><i style="background:var(--pos)"></i>Tích cực</span>
-        </div>
-        <div id="chart"></div>
-      </div>
-      <div class="card">
-        <div class="row" style="justify-content:space-between;align-items:center">
-          <b>Kết quả từng dòng <span class="muted" id="note"></span></b>
-          <button class="main" id="dl">Tải tệp kết quả (CSV)</button>
-        </div>
-        <div class="tablewrap" style="margin-top:10px"><table id="tbl"></table></div>
-      </div>
-    </div>
-  </section>
-  <footer>Mô hình huấn luyện trên bộ dữ liệu UIT-VSFC · Kết quả mang tính tham khảo</footer>
-</main>
-<script>
-const COL = {"Tiêu cực":"var(--neg)","Trung tính":"var(--neu)","Tích cực":"var(--pos)"};
-const EX = ["thầy dạy rất nhiệt tình, dễ hiểu", "phòng học nóng quá, máy chiếu thì mờ", "môn này có 3 tín chỉ",
-            "cô dạy không nhiệt tình lắm", "gv ko sửa bài tập cho sv", "thư viện mới sửa xịn xò, ngồi học rất thích"];
-const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === b));
-  $("one").classList.toggle("hidden", b.dataset.t !== "one"); $("file").classList.toggle("hidden", b.dataset.t !== "file");
-});
-EX.forEach(e => { const s = document.createElement("span"); s.textContent = e; s.onclick = () => { $("txt").value = e; analyse(); }; $("examples").appendChild(s); });
-fetch("/health").then(r => r.json()).then(j => $("modelinfo").textContent = `Cảm xúc: ${j.mo_hinh.cam_xuc} · Chủ đề: ${j.mo_hinh.chu_de}`)
-  .catch(() => $("modelinfo").textContent = "chưa kết nối được máy chủ");
-function showErr(id, msg) { const e = $(id); e.textContent = msg; e.style.display = msg ? "block" : "none"; }
-async function call(url, opts) {
-  const r = await fetch(url, opts); const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.detail ? (typeof j.detail === "string" ? j.detail : "Dữ liệu gửi lên không hợp lệ.") : `Lỗi máy chủ (${r.status})`);
-  return j;
-}
-function bars(el, probs) {
-  el.innerHTML = Object.entries(probs).map(([k, v]) =>
-    `<div class="bar"><span class="n">${esc(k)}</span><span class="t"><span class="f" style="width:${(v*100).toFixed(1)}%;display:block;background:${COL[k]||"var(--acc)"}"></span></span><span class="v">${(v*100).toFixed(1)}%</span></div>`).join("");
-}
-async function analyse() {
-  showErr("err1", ""); $("go1").disabled = true;
-  try {
-    const j = await call("/predict", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text:$("txt").value})});
-    $("cx").textContent = j.cam_xuc; $("cx").style.color = COL[j.cam_xuc]; $("cd").textContent = j.chu_de;
-    bars($("cxbars"), j.cam_xuc_xac_suat); bars($("cdbars"), j.chu_de_xac_suat);
-    $("seg").textContent = `Sau tiền xử lý: "${j.sau_tien_xu_ly}" · ${j.thoi_gian_ms} ms`;
-    $("warn1").innerHTML = j.canh_bao.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join("");
-    $("res1").classList.remove("hidden");
-  } catch (e) { showErr("err1", e.message); $("res1").classList.add("hidden"); }
-  $("go1").disabled = false;
-}
-$("go1").onclick = analyse;
-$("txt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) analyse(); });
-$("f").onchange = () => {
-  const file = $("f").files[0]; if (!file) return;
-  file.slice(0, 4096).text().then(t => {
-    const head = t.replace(/^\uFEFF/, "").split(/\r?\n/)[0];
-    const cols = head.match(/("([^"]|"")*"|[^,]+)/g) || [];
-    $("colsel").innerHTML = '<option value="">(tự nhận)</option>' + cols.map(c => { c = c.replace(/^"|"$/g, ""); return `<option>${esc(c)}</option>`; }).join("");
-  });
-};
-let lastId = null;
-$("go2").onclick = async () => {
-  showErr("err2", ""); const file = $("f").files[0];
-  if (!file) { showErr("err2", "Chưa chọn tệp."); return; }
-  const fd = new FormData(); fd.append("file", file); fd.append("column", $("colsel").value);
-  $("go2").disabled = true; $("go2").textContent = "Đang phân tích…";
-  try {
-    const j = await call("/predict-file", {method:"POST", body:fd}); lastId = j.id;
-    $("s1").textContent = j.so_dong; $("s2").textContent = j.so_dong_hop_le; $("s3").textContent = j.so_dong_bo_qua; $("s4").textContent = j.thoi_gian_giay < 1 ? Math.round(j.thoi_gian_giay * 1000) + " ms" : j.thoi_gian_giay.toFixed(1).replace(".", ",") + " giây";
-    $("chart").innerHTML = Object.entries(j.thong_ke).map(([cd, v]) => {
-      const tot = Object.values(v).reduce((a, b) => a + b, 0);
-      const segs = Object.entries(v).map(([cx, n]) => n ? `<div style="width:${n/tot*100}%;background:${COL[cx]}" title="${cx}: ${n}">${n/tot >= .08 ? Math.round(n/tot*100)+"%" : ""}</div>` : "").join("");
-      return `<div class="bar"><span class="n">${esc(cd)} (${tot})</span><span style="flex:1">${tot ? `<div class="stack">${segs}</div>` : '<span class="muted">không có câu</span>'}</span></div>`;
-    }).join("");
-    const keys = Object.keys(j.mau[0] || {});
-    $("tbl").innerHTML = "<tr>" + keys.map(k => `<th>${esc(k)}</th>`).join("") + "</tr>" + j.mau.map(r => "<tr>" + keys.map(k =>
-      (k === "cam_xuc" && COL[r[k]]) ? `<td><span class="chip" style="background:${COL[r[k]]}">${esc(r[k])}</span></td>` : `<td>${esc(r[k])}</td>`).join("") + "</tr>").join("");
-    $("note").textContent = j.so_dong > 200 ? `(hiển thị 200/${j.so_dong} dòng – tải CSV để xem đủ)` : "";
-    $("res2").classList.remove("hidden");
-  } catch (e) { showErr("err2", e.message); $("res2").classList.add("hidden"); }
-  $("go2").disabled = false; $("go2").textContent = "Phân tích tệp";
-};
-$("dl").onclick = () => { if (lastId) location.href = "/download/" + lastId; };
-</script>
+<script src="/static/vendor/chart.umd.min.js"></script>
+<script src="/static/js/api.js"></script>
+<script src="/static/js/charts.js"></script>
+<script src="/static/js/app.js"></script>
 </body>
 </html>

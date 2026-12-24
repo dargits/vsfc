@@ -1,0 +1,65 @@
+/* Giao tiếp API với backend FastAPI */
+window.API = (function () {
+  async function request(url, options) {
+    const res = await fetch(url, options);
+    const contentType = res.headers.get("content-type") || "";
+    let data = null;
+    if (contentType.includes("application/json")) {
+      data = await res.json();
+    } else {
+      data = await res.text();
+    }
+    if (!res.ok) {
+      const msg = (data && data.detail) ? data.detail : `Lỗi máy chủ (${res.status})`;
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  function buildQuery(params) {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && String(v).trim() !== "") {
+        qs.set(k, String(v));
+      }
+    });
+    const s = qs.toString();
+    return s ? `?${s}` : "";
+  }
+
+  return {
+    health: () => request("/health"),
+    predictOne: (payload) =>
+      request("/api/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    listAnalyses: () => request("/api/analyses"),
+    inspectFile: (file) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      return request("/api/analyses/inspect", { method: "POST", body: fd });
+    },
+    createAnalysis: (file, colMap) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      ["y_kien", "giang_vien", "hoc_phan", "khoa", "hoc_ky"].forEach((k) => {
+        if (colMap[k]) fd.append(k, colMap[k]);
+      });
+      return request("/api/analyses", { method: "POST", body: fd });
+    },
+    startDemo: () => request("/api/analyses/demo", { method: "POST" }),
+    getStatus: (id) => request(`/api/analyses/${encodeURIComponent(id)}/status`),
+    getDashboard: (id, filters) =>
+      request(`/api/analyses/${encodeURIComponent(id)}${buildQuery(filters)}`),
+    getRows: (id, params) =>
+      request(`/api/analyses/${encodeURIComponent(id)}/rows${buildQuery(params)}`),
+    getIssues: (id, filters) =>
+      request(`/api/analyses/${encodeURIComponent(id)}/issues${buildQuery(filters)}`),
+    reportDocxUrl: (id, filters) =>
+      `/api/analyses/${encodeURIComponent(id)}/report.docx${buildQuery(filters)}`,
+    exportCsvUrl: (id, filters) =>
+      `/api/analyses/${encodeURIComponent(id)}/export.csv${buildQuery(filters)}`,
+  };
+})();
