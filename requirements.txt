@@ -10,3 +10,7 @@ transformers>=4.40
 # PyTorch: máy không có GPU nên cài bản CPU cho nhẹ (Dockerfile và CI đã làm sẵn):
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 torch>=2.1
+# Nâng cấp: đọc Excel, xuất báo cáo Word và vẽ biểu đồ
+openpyxl>=3.1
+python-docx>=1.1
+matplotlib>=3.8
