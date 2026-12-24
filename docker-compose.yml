@@ -16,8 +16,14 @@ services:
       ALERT_DELTA_PP: ${ALERT_DELTA_PP:-15}
       BATCH_SIZE: ${BATCH_SIZE:-48}
       CORRECTIONS_PATH: /srv/outputs/corrections.csv
+      SYSTEM_CONFIG_PATH: /srv/outputs/system_config.json
       REVIEW_LOW_CONF: ${REVIEW_LOW_CONF:-0.6}
       REVIEW_STRONG_NEG: ${REVIEW_STRONG_NEG:-0.85}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-hwsmoew@gmail.com}
+      SESSION_SECRET: ${SESSION_SECRET:-}
     volumes:
       - ./models:/srv/models:ro
       - ./outputs:/srv/outputs

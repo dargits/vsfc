@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Phân tích phản hồi sinh viên</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <link rel="stylesheet" href="/static/css/app.css?v=20261224c">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261224d">
 </head>
 <body>
 <div id="top-loader" class="top-loader hidden" aria-hidden="true"></div>
@@ -54,6 +54,14 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         Hàng đợi duyệt
       </button>
+
+      <div id="nav-admin-group" class="hidden">
+        <div class="nav-section-label">Quản trị</div>
+        <button type="button" class="nav-btn" data-view="admin" id="nav-btn-admin">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Quản trị hệ thống
+        </button>
+      </div>
     </nav>
 
     <div class="history-box">
@@ -71,7 +79,10 @@
         <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Mở trình đơn">☰</button>
         <h2 class="topbar-title" id="topbar-title">Tổng quan khảo sát</h2>
       </div>
-      <span class="model-pill" id="model-info"><span class="dot"></span>Đang kiểm tra mô hình…</span>
+      <div class="topbar-right">
+        <span class="model-pill" id="model-info"><span class="dot"></span>Đang kiểm tra mô hình…</span>
+        <div class="auth-box" id="auth-box"></div>
+      </div>
     </header>
 
     <div id="global-queue-bar" class="global-queue-bar hidden" role="status" aria-live="polite">
@@ -498,6 +509,88 @@
           </div>
         </div>
       </section>
+
+      <!-- ==================== QUẢN TRỊ HỆ THỐNG (ADMIN) ==================== -->
+      <section id="view-admin" class="view-section hidden">
+        <div id="admin-err" class="err-box hidden" role="alert" style="margin-top:0;margin-bottom:14px"></div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-top"><span class="kpi-label">Mô hình đang nạp</span><span class="kpi-dot"></span></div>
+            <div class="kpi-val" id="adm-models" style="font-size:17px;margin-top:10px">—</div>
+            <div class="kpi-sub" id="adm-oauth-status"></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-top"><span class="kpi-label">Phiên lưu trên đĩa</span><span class="kpi-dot"></span></div>
+            <div class="kpi-val" id="adm-sessions">0</div>
+            <div class="kpi-sub" id="adm-disk">0 MB</div>
+          </div>
+          <div class="kpi pos">
+            <div class="kpi-top"><span class="kpi-label">Bản sửa nhãn tích lũy</span><span class="kpi-dot"></span></div>
+            <div class="kpi-val" id="adm-corrections">0</div>
+            <div class="kpi-sub">outputs/corrections.csv</div>
+          </div>
+          <div class="kpi neg">
+            <div class="kpi-top"><span class="kpi-label">Tác vụ đang chạy / chờ</span><span class="kpi-dot"></span></div>
+            <div class="kpi-val" id="adm-queue">0</div>
+            <div class="kpi-sub">1 worker nền</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Cấu hình tham số hệ thống</h3>
+              <div class="muted">Thay đổi có hiệu lực ngay và được lưu vào <code>outputs/system_config.json</code>.</div>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-save-admin-cfg">Lưu cấu hình</button>
+          </div>
+          <div class="cfg-grid">
+            <div class="field"><label for="cfg-min-n">Ngưỡng ý kiến tối thiểu (MIN_N)</label><input type="text" id="cfg-min-n"></div>
+            <div class="field"><label for="cfg-alert-neg">Ngưỡng cảnh báo tiêu cực (%)</label><input type="text" id="cfg-alert-neg"></div>
+            <div class="field"><label for="cfg-alert-delta">Ngưỡng tăng đột biến (điểm %)</label><input type="text" id="cfg-alert-delta"></div>
+            <div class="field"><label for="cfg-max-rows">Giới hạn dòng mỗi tệp</label><input type="text" id="cfg-max-rows"></div>
+            <div class="field"><label for="cfg-max-mb">Giới hạn dung lượng tệp (MB)</label><input type="text" id="cfg-max-mb"></div>
+            <div class="field"><label for="cfg-max-analyses">Số phiên lưu tối đa</label><input type="text" id="cfg-max-analyses"></div>
+            <div class="field"><label for="cfg-batch-size">Kích thước lô (batch size)</label><input type="text" id="cfg-batch-size"></div>
+            <div class="field"><label for="cfg-low-conf">Ngưỡng độ tin cậy thấp (0–1)</label><input type="text" id="cfg-low-conf"></div>
+            <div class="field"><label for="cfg-strong-neg">Ngưỡng tiêu cực mạnh (0–1)</label><input type="text" id="cfg-strong-neg"></div>
+          </div>
+          <div class="field">
+            <label for="cfg-admin-emails">Danh sách email Quản trị (phân tách bằng dấu phẩy, luôn giữ hwsmoew@gmail.com)</label>
+            <input type="text" id="cfg-admin-emails">
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Quản lý phiên phân tích &amp; dữ liệu lưu trữ</h3>
+              <div class="muted">Dọn dẹp các phiên cũ hoặc tải/xóa tệp bản sửa nhãn.</div>
+            </div>
+            <div class="btn-row">
+              <a class="btn btn-sm" href="/api/review/corrections.csv" download>Tải corrections.csv</a>
+              <button type="button" class="btn btn-sm btn-danger" id="btn-adm-clear-corr">Xóa corrections.csv</button>
+              <button type="button" class="btn btn-sm btn-danger" id="btn-adm-clear-all">Dọn phiên đã xong</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mã phiên</th>
+                  <th>Tên tệp</th>
+                  <th>Trạng thái</th>
+                  <th class="num">Ý kiến</th>
+                  <th class="num">Dung lượng</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="adm-sessions-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="app-footer">
@@ -520,8 +613,8 @@
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
 <script src="/static/vendor/chart.umd.min.js"></script>
-<script src="/static/js/api.js?v=20261224c"></script>
-<script src="/static/js/charts.js?v=20261224c"></script>
-<script src="/static/js/app.js?v=20261224c"></script>
+<script src="/static/js/api.js?v=20261224d"></script>
+<script src="/static/js/charts.js?v=20261224d"></script>
+<script src="/static/js/app.js?v=20261224d"></script>
 </body>
 </html>

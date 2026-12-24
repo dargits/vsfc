@@ -21,6 +21,7 @@ import pandas as pd
 
 from app import preprocess as P
 from app.predictor import LABELS
+from app.services.config_store import get_runtime_config
 from app.services.splitting import analyze_clauses_batch
 
 DEFAULT_RESULTS_DIR = Path(os.environ.get("RESULTS_DIR", "./outputs/analyses"))
@@ -282,9 +283,10 @@ def compute_dashboard(
     alert_delta_pp: float | None = None,
 ) -> dict:
     """Tính toàn bộ số liệu dashboard cho một lần phân tích theo bộ lọc."""
-    min_n_val = DEFAULT_MIN_N if min_n is None else min_n
-    neg_thr = DEFAULT_ALERT_NEG_PCT if alert_neg_pct is None else alert_neg_pct
-    delta_thr = DEFAULT_ALERT_DELTA_PP if alert_delta_pp is None else alert_delta_pp
+    cfg = get_runtime_config()
+    min_n_val = int(cfg["min_n"]) if min_n is None else min_n
+    neg_thr = float(cfg["alert_neg_pct"]) if alert_neg_pct is None else alert_neg_pct
+    delta_thr = float(cfg["alert_delta_pp"]) if alert_delta_pp is None else alert_delta_pp
     f = filters or {}
     che_do = f.get("che_do") or "cau"
 
@@ -425,6 +427,42 @@ class AnalysisStore:
     def get_queue(self) -> list[dict]:
         with self._lock:
             return self._queue_snapshot_locked()
+
+    def apply_runtime_config(self, cfg: dict) -> None:
+        with self._lock:
+            if "max_analyses" in cfg:
+                self.max_analyses = int(cfg["max_analyses"])
+            if "batch_size" in cfg:
+                self.batch_size = int(cfg["batch_size"])
+            self._enforce_limit_locked()
+
+    def delete_analysis(self, aid: str) -> tuple[bool, str]:
+        with self._lock:
+            m = self._jobs.get(aid)
+            if not m:
+                return False, "Không tìm thấy phiên phân tích."
+            if m.get("trang_thai") in ("dang_xu_ly", "dang_cho"):
+                return False, "Không thể xóa phiên đang xử lý hoặc đang chờ trong hàng đợi."
+            self._jobs.pop(aid, None)
+            self._cache.pop(aid, None)
+        folder = self.results_dir / aid
+        if folder.exists():
+            shutil.rmtree(folder, ignore_errors=True)
+        return True, "Đã xóa phiên phân tích."
+
+    def clear_completed_analyses(self) -> int:
+        to_remove: list[str] = []
+        with self._lock:
+            for aid, m in list(self._jobs.items()):
+                if m.get("trang_thai") not in ("dang_xu_ly", "dang_cho"):
+                    to_remove.append(aid)
+                    self._jobs.pop(aid, None)
+                    self._cache.pop(aid, None)
+        for aid in to_remove:
+            folder = self.results_dir / aid
+            if folder.exists():
+                shutil.rmtree(folder, ignore_errors=True)
+        return len(to_remove)
 
     def list_analyses(self) -> list[dict]:
         with self._lock:

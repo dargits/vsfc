@@ -365,6 +365,62 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border-radius: 50%;
   background: var(--pos);
 }
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.auth-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px 3px 4px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.user-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--acc);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+.btn-danger {
+  background: var(--neg-soft);
+  border-color: #f2bdb8;
+  color: var(--neg);
+}
+.btn-danger:hover {
+  background: #fbe2df;
+  border-color: var(--neg);
+}
+.cfg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+@media (max-width: 960px) {
+  .cfg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .cfg-grid { grid-template-columns: 1fr; }
+}
 
 .main-area {
   padding: 20px 24px 44px;

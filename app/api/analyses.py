@@ -11,6 +11,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
 from app.services.analysis import AnalysisStore, build_units_df, compute_dashboard
+from app.services.config_store import get_runtime_config
 from app.services.gsheets import fetch_google_sheet_csv
 from app.services.io_files import ALL_ROLES, guess_columns, read_tabular_bytes
 from app.services.issues import mine_issues_and_strengths
@@ -29,8 +30,9 @@ def get_store() -> AnalysisStore:
 
 
 def _check_upload_limits(raw: bytes, df_len: int) -> None:
-    max_mb = float(os.environ.get("MAX_FILE_MB", 5))
-    max_rows = int(os.environ.get("MAX_ROWS", 5000))
+    cfg = get_runtime_config()
+    max_mb = float(cfg["max_file_mb"])
+    max_rows = int(cfg["max_rows"])
     if len(raw) > max_mb * 1024 * 1024:
         raise HTTPException(400, f"Tệp lớn hơn giới hạn {max_mb:g} MB.")
     if df_len > max_rows:

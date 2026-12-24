@@ -82,5 +82,18 @@ window.API = (function () {
         body: JSON.stringify(payload),
       }),
     correctionsCsvUrl: () => "/api/review/corrections.csv",
+    authMe: () => request("/api/auth/me"),
+    logout: () => request("/api/auth/logout", { method: "POST" }),
+    adminOverview: () => request("/api/admin/overview"),
+    adminUpdateConfig: (payload) =>
+      request("/api/admin/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    adminDeleteAnalysis: (id) =>
+      request(`/api/admin/analyses/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    adminClearAnalyses: () => request("/api/admin/analyses", { method: "DELETE" }),
+    adminClearCorrections: () => request("/api/admin/corrections", { method: "DELETE" }),
   };
 })();

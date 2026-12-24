@@ -20,7 +20,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .predictor import LABELS, Predictor
+from .api.admin import router as admin_router
 from .api.analyses import router as analyses_router
+from .api.auth import router as auth_router
 from .api.predict import router as predict_router
 from .api.reports import router as reports_router
 from .api.review import router as review_router
@@ -57,6 +59,8 @@ app.include_router(predict_router)
 app.include_router(analyses_router)
 app.include_router(reports_router)
 app.include_router(review_router)
+app.include_router(auth_router)
+app.include_router(admin_router)
 
 
 def check_text(text: str):

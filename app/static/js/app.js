@@ -48,6 +48,7 @@
     activeJobId: null,
     queue: [],
     history: [],
+    auth: { da_dang_nhap: false, la_admin: false, oauth_san_sang: false, user: null },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -113,6 +114,7 @@
     issues: "Vấn đề nổi bật & Điểm mạnh",
     reports: "Xuất báo cáo tổng hợp",
     review: "Hàng đợi duyệt & sửa nhãn",
+    admin: "Quản trị & Cấu hình hệ thống",
   };
 
   function closeSidebar() {
@@ -139,6 +141,8 @@
       renderReportsView();
     } else if (view === "review") {
       refreshReviewQueue();
+    } else if (view === "admin") {
+      refreshAdminView();
     }
   }
 
@@ -1088,6 +1092,124 @@
     }
   }
 
+  /* ================== XÁC THỰC GOOGLE OAUTH & QUẢN TRỊ (ADMIN) ================== */
+  async function loadAuth() {
+    try {
+      state.auth = await API.authMe();
+    } catch {
+      state.auth = { da_dang_nhap: false, la_admin: false, oauth_san_sang: false, user: null };
+    }
+    renderAuthUI();
+  }
+
+  function renderAuthUI() {
+    const box = $("auth-box");
+    const adminNav = $("nav-admin-group");
+    if (adminNav) adminNav.classList.toggle("hidden", !state.auth.la_admin);
+    if (!box) return;
+
+    if (state.auth.da_dang_nhap && state.auth.user) {
+      const u = state.auth.user;
+      const initial = esc((u.name || u.email || "U").charAt(0).toUpperCase());
+      const avatar = u.picture
+        ? `<img class="user-avatar" src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">`
+        : `<span class="user-avatar">${initial}</span>`;
+      const adminBadge = state.auth.la_admin ? `<span class="chip chip-acc">Admin</span>` : "";
+      box.innerHTML = `
+        <span class="user-pill" title="${esc(u.email)}">${avatar}<span>${esc(u.name || u.email)}</span>${adminBadge}</span>
+        <button type="button" class="btn btn-sm" id="btn-logout">Đăng xuất</button>
+      `;
+      $("btn-logout").addEventListener("click", async () => {
+        await API.logout();
+        toast("Đã đăng xuất tài khoản Google", "info");
+        await loadAuth();
+        if (state.view === "admin") switchView("dashboard");
+      });
+    } else {
+      const gIcon = `<svg width="14" height="14" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.28 14.29a7.2 7.2 0 0 1 0-4.58V6.62H1.29a12 12 0 0 0 0 10.76l3.99-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.09C6.23 6.86 8.88 4.75 12 4.75z"/></svg>`;
+      box.innerHTML = `<a href="/api/auth/google/login" class="btn btn-sm">${gIcon}<span>Đăng nhập Google</span></a>`;
+    }
+  }
+
+  async function refreshAdminView() {
+    if (!state.auth.la_admin) {
+      switchView("dashboard");
+      toast("Chỉ tài khoản quản trị mới được truy cập mục này.", "err");
+      return;
+    }
+    showErr("admin-err", "");
+    setLoading(true);
+    try {
+      const data = await API.adminOverview();
+      const tk = data.thong_ke_he_thong;
+      $("adm-models").textContent = `${data.mo_hinh.cam_xuc} / ${data.mo_hinh.chu_de}`;
+      $("adm-oauth-status").textContent = data.oauth_san_sang ? "Google OAuth: Đã cấu hình" : "Google OAuth: Chưa cấu hình";
+      $("adm-sessions").textContent = FMT_INT.format(tk.so_phien_luu);
+      $("adm-disk").textContent = `${FMT_DEC1.format(tk.dung_luong_mb)} MB trên đĩa`;
+      $("adm-corrections").textContent = FMT_INT.format(tk.so_ban_sua_nhan);
+      $("adm-queue").textContent = FMT_INT.format(tk.so_dang_xu_ly);
+
+      const c = data.cau_hinh;
+      $("cfg-min-n").value = c.min_n;
+      $("cfg-alert-neg").value = c.alert_neg_pct;
+      $("cfg-alert-delta").value = c.alert_delta_pp;
+      $("cfg-max-rows").value = c.max_rows;
+      $("cfg-max-mb").value = c.max_file_mb;
+      $("cfg-max-analyses").value = c.max_analyses;
+      $("cfg-batch-size").value = c.batch_size;
+      $("cfg-low-conf").value = c.review_low_conf;
+      $("cfg-strong-neg").value = c.review_strong_neg;
+      $("cfg-admin-emails").value = (c.admin_emails || []).join(", ");
+
+      const tbody = $("adm-sessions-tbody");
+      const list = data.danh_sach_phien || [];
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">Chưa có phiên phân tích nào được lưu.</td></tr>`;
+      } else {
+        tbody.innerHTML = list
+          .map((s) => {
+            const busy = s.trang_thai === "dang_xu_ly" || s.trang_thai === "dang_cho";
+            const stChip =
+              s.trang_thai === "hoan_thanh"
+                ? `<span class="chip chip-pos">Hoàn thành</span>`
+                : busy
+                ? `<span class="chip chip-acc">Đang chạy/chờ</span>`
+                : `<span class="chip chip-neg">Lỗi</span>`;
+            return `<tr>
+              <td><code>${esc(s.id)}</code></td>
+              <td>${esc(s.ten_tep)}${s.la_du_lieu_demo ? ' <span class="chip chip-neu">Minh họa</span>' : ""}</td>
+              <td>${stChip}</td>
+              <td class="num">${FMT_INT.format(s.so_dong_hop_le)}</td>
+              <td class="num">${FMT_DEC1.format(s.dung_luong_kb || 0)} KB</td>
+              <td><button type="button" class="btn btn-sm btn-danger adm-del-btn" data-aid="${esc(s.id)}" ${busy ? "disabled" : ""}>Xóa</button></td>
+            </tr>`;
+          })
+          .join("");
+        tbody.querySelectorAll(".adm-del-btn").forEach((b) => {
+          b.addEventListener("click", async () => {
+            const aid = b.dataset.aid;
+            try {
+              await API.adminDeleteAnalysis(aid);
+              toast(`Đã xóa phiên ${aid}`, "ok");
+              if (state.analysisId === aid) {
+                state.analysisId = null;
+                state.dashboard = null;
+              }
+              await loadHistory(false);
+              await refreshAdminView();
+            } catch (e) {
+              showErr("admin-err", e.message);
+            }
+          });
+        });
+      }
+    } catch (e) {
+      showErr("admin-err", e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   /* ================== KHỞI TẠO SỰ KIỆN ================== */
   async function init() {
     document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -1277,6 +1399,71 @@
       }
     });
 
+    if ($("btn-save-admin-cfg")) {
+      $("btn-save-admin-cfg").addEventListener("click", async () => {
+        showErr("admin-err", "");
+        try {
+          await API.adminUpdateConfig({
+            min_n: Number($("cfg-min-n").value),
+            alert_neg_pct: Number($("cfg-alert-neg").value),
+            alert_delta_pp: Number($("cfg-alert-delta").value),
+            max_rows: Number($("cfg-max-rows").value),
+            max_file_mb: Number($("cfg-max-mb").value),
+            max_analyses: Number($("cfg-max-analyses").value),
+            batch_size: Number($("cfg-batch-size").value),
+            review_low_conf: Number($("cfg-low-conf").value),
+            review_strong_neg: Number($("cfg-strong-neg").value),
+            admin_emails: $("cfg-admin-emails").value,
+          });
+          toast("Đã lưu cấu hình hệ thống thành công!", "ok");
+          await refreshAdminView();
+        } catch (e) {
+          showErr("admin-err", e.message);
+        }
+      });
+    }
+    if ($("btn-adm-clear-all")) {
+      $("btn-adm-clear-all").addEventListener("click", async () => {
+        if (!confirm("Xóa toàn bộ các phiên phân tích đã hoàn thành trên đĩa?")) return;
+        try {
+          const r = await API.adminClearAnalyses();
+          toast(`Đã dọn ${r.so_phien_da_xoa} phiên phân tích`, "ok");
+          state.analysisId = null;
+          state.dashboard = null;
+          await loadHistory(false);
+          await refreshAdminView();
+        } catch (e) {
+          showErr("admin-err", e.message);
+        }
+      });
+    }
+    if ($("btn-adm-clear-corr")) {
+      $("btn-adm-clear-corr").addEventListener("click", async () => {
+        if (!confirm("Xóa tệp outputs/corrections.csv hiện tại?")) return;
+        try {
+          await API.adminClearCorrections();
+          toast("Đã xóa tệp bản sửa nhãn", "ok");
+          await refreshAdminView();
+        } catch (e) {
+          showErr("admin-err", e.message);
+        }
+      });
+    }
+
+    // Hiển thị lỗi OAuth nếu có từ query string
+    const qs = new URLSearchParams(window.location.search);
+    const authErr = qs.get("auth_err");
+    if (authErr) {
+      const msgMap = {
+        chua_cau_hinh_oauth: "Chưa cấu hình GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET trong .env trên máy chủ.",
+        sai_trang_thai_oauth: "Phiên đăng nhập Google đã hết hạn, vui lòng thử lại.",
+        thieu_ma_xac_thuc: "Thiếu mã xác thực từ Google.",
+      };
+      toast(msgMap[authErr] || `Đăng nhập Google thất bại: ${authErr}`, "err");
+      window.history.replaceState({}, "", "/");
+    }
+
+    await loadAuth();
     try {
       const h = await API.health();
       $("model-info").innerHTML = `<span class="dot"></span>Cảm xúc: ${esc(h.mo_hinh.cam_xuc)} · Chủ đề: ${esc(h.mo_hinh.chu_de)}`;
