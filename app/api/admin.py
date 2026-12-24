@@ -12,6 +12,7 @@ from app.api.auth import get_current_user
 from app.services.auth import oauth_configured
 from app.services.config_store import get_runtime_config, save_runtime_config
 from app.services.db import list_users, set_user_role
+from app.services.health import get_server_health
 from app.services.review import get_corrections_path, list_corrections
 
 router = APIRouter(prefix="/api/admin", tags=["Quản trị hệ thống"])
@@ -85,9 +86,16 @@ def admin_overview(admin: dict = Depends(require_admin)):
             "dung_luong_mb": round(disk_bytes / (1024 * 1024), 2),
         },
         "cau_hinh": get_runtime_config(),
+        "suc_khoe_may_chu": get_server_health(store.results_dir),
         "danh_sach_phien": analyses,
         "danh_sach_nguoi_dung": users,
     }
+
+
+@router.get("/health")
+def admin_server_health(_admin: dict = Depends(require_admin)):
+    """Trả thông số sức khỏe máy chủ theo thời gian thực (CPU, RAM, Swap, Ổ đĩa, Uptime)."""
+    return get_server_health(get_store().results_dir)
 
 
 @router.get("/users")

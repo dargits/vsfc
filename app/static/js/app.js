@@ -51,6 +51,7 @@
     auth: { da_dang_nhap: false, role: "guest", la_admin: false, co_the_tao_form: false, oauth_san_sang: false, user: null },
     builderQuestions: [],
     importTargetFormId: null,
+    healthTimer: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -135,6 +136,12 @@
       s.classList.toggle("hidden", s.id !== `view-${view}`);
     });
     closeSidebar();
+
+    if (view !== "admin" && state.healthTimer) {
+      clearInterval(state.healthTimer);
+      state.healthTimer = null;
+      if ($("chk-srv-auto")) $("chk-srv-auto").checked = false;
+    }
 
     if (view === "dashboard" && state.analysisId) {
       refreshDashboard();
@@ -1329,6 +1336,61 @@
     }
   }
 
+  function _healthFillCls(pct) {
+    if (pct >= 85) return "health-fill danger";
+    if (pct >= 70) return "health-fill warn";
+    return "health-fill ok";
+  }
+
+  function renderServerHealth(h) {
+    if (!h) return;
+    const chip = $("srv-status-chip");
+    if (chip) {
+      chip.className =
+        h.muc_do === "nguy_hiem" ? "chip chip-neg" : h.muc_do === "canh_bao" ? "chip chip-acc" : "chip chip-pos";
+      chip.textContent = h.nhan_trang_thai || "Hoạt động ổn định";
+    }
+    if ($("srv-meta")) {
+      $("srv-meta").textContent = `Uptime: ${h.uptime_chu} · ${h.he_dieu_hanh} · Python ${h.python} · SQLite DB: ${FMT_DEC1.format(h.db_kb || 0)} KB`;
+    }
+    const cpu = h.cpu || {};
+    $("srv-cpu-pct").textContent = `${FMT_DEC1.format(cpu.phan_tram || 0)}%`;
+    $("srv-cpu-bar").style.width = `${Math.min(100, cpu.phan_tram || 0)}%`;
+    $("srv-cpu-bar").className = _healthFillCls(cpu.phan_tram || 0);
+    const loadTxt = cpu.load_avg ? ` · Load: ${cpu.load_avg.join(" / ")}` : "";
+    $("srv-cpu-sub").textContent = `${cpu.so_luong || 1} luồng CPU${loadTxt}`;
+
+    const ram = h.ram || {};
+    $("srv-ram-pct").textContent = `${FMT_DEC1.format(ram.phan_tram || 0)}%`;
+    $("srv-ram-bar").style.width = `${Math.min(100, ram.phan_tram || 0)}%`;
+    $("srv-ram-bar").className = _healthFillCls(ram.phan_tram || 0);
+    $("srv-ram-sub").textContent = `${FMT_INT.format(Math.round(ram.da_dung_mb || 0))} / ${FMT_INT.format(Math.round(ram.tong_mb || 0))} MB · App: ${FMT_INT.format(Math.round(ram.tien_trinh_app_mb || 0))} MB`;
+
+    const sw = h.swap || {};
+    $("srv-swap-pct").textContent = `${FMT_DEC1.format(sw.phan_tram || 0)}%`;
+    $("srv-swap-bar").style.width = `${Math.min(100, sw.phan_tram || 0)}%`;
+    $("srv-swap-bar").className = _healthFillCls(sw.phan_tram || 0);
+    $("srv-swap-sub").textContent =
+      (sw.tong_mb || 0) > 0
+        ? `${FMT_INT.format(Math.round(sw.da_dung_mb || 0))} / ${FMT_INT.format(Math.round(sw.tong_mb || 0))} MB`
+        : "Không bật Swap";
+
+    const d = h.o_dia || {};
+    $("srv-disk-pct").textContent = `${FMT_DEC1.format(d.phan_tram || 0)}%`;
+    $("srv-disk-bar").style.width = `${Math.min(100, d.phan_tram || 0)}%`;
+    $("srv-disk-bar").className = _healthFillCls(d.phan_tram || 0);
+    $("srv-disk-sub").textContent = `${FMT_DEC1.format(d.da_dung_gb || 0)} / ${FMT_DEC1.format(d.tong_gb || 0)} GB (trống ${FMT_DEC1.format(d.con_trong_gb || 0)} GB)`;
+  }
+
+  async function refreshServerHealthOnly() {
+    try {
+      const h = await API.adminHealth();
+      renderServerHealth(h);
+    } catch (e) {
+      showErr("admin-err", e.message);
+    }
+  }
+
   async function refreshAdminView() {
     if (!state.auth.la_admin) {
       switchView("dashboard");
@@ -1339,6 +1401,7 @@
     setLoading(true);
     try {
       const data = await API.adminOverview();
+      renderServerHealth(data.suc_khoe_may_chu);
       const tk = data.thong_ke_he_thong;
       $("adm-models").textContent = `${data.mo_hinh.cam_xuc} / ${data.mo_hinh.chu_de}`;
       $("adm-oauth-status").textContent = data.oauth_san_sang ? "Google OAuth: Đã cấu hình" : "Google OAuth: Chưa cấu hình";
@@ -1631,6 +1694,24 @@
       }
     });
 
+    if ($("btn-srv-refresh")) {
+      $("btn-srv-refresh").addEventListener("click", async () => {
+        await refreshServerHealthOnly();
+        toast("Đã cập nhật thông số sức khỏe máy chủ", "info");
+      });
+    }
+    if ($("chk-srv-auto")) {
+      $("chk-srv-auto").addEventListener("change", (e) => {
+        if (state.healthTimer) {
+          clearInterval(state.healthTimer);
+          state.healthTimer = null;
+        }
+        if (e.target.checked) {
+          refreshServerHealthOnly();
+          state.healthTimer = setInterval(refreshServerHealthOnly, 5000);
+        }
+      });
+    }
     if ($("btn-adm-add-role")) {
       $("btn-adm-add-role").addEventListener("click", async () => {
         showErr("admin-err", "");

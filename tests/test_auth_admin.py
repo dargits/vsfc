@@ -39,6 +39,13 @@ def test_admin_hwsmoew_duoc_truy_cap_va_luu_cau_hinh(tmp_path, monkeypatch):
     ov = client.get("/api/admin/overview")
     assert ov.status_code == 200
     assert ov.json()["admin"]["email"] == "hwsmoew@gmail.com"
+    assert "suc_khoe_may_chu" in ov.json()
+
+    hl = client.get("/api/admin/health")
+    assert hl.status_code == 200
+    hj = hl.json()
+    assert hj["muc_do"] in ("tot", "canh_bao", "nguy_hiem")
+    assert "cpu" in hj and "ram" in hj and "o_dia" in hj and "uptime_chu" in hj
 
     upd = client.put("/api/admin/config", json={"min_n": 12, "alert_neg_pct": 45.0, "max_rows": 6000})
     assert upd.status_code == 200

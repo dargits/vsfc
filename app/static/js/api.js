@@ -85,6 +85,7 @@ window.API = (function () {
     authMe: () => request("/api/auth/me"),
     logout: () => request("/api/auth/logout", { method: "POST" }),
     adminOverview: () => request("/api/admin/overview"),
+    adminHealth: () => request("/api/admin/health"),
     adminUpdateConfig: (payload) =>
       request("/api/admin/config", {
         method: "PUT",
