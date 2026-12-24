@@ -61,5 +61,14 @@ window.API = (function () {
       `/api/analyses/${encodeURIComponent(id)}/report.docx${buildQuery(filters)}`,
     exportCsvUrl: (id, filters) =>
       `/api/analyses/${encodeURIComponent(id)}/export.csv${buildQuery(filters)}`,
+    getReviewQueue: (id, params) =>
+      request(`/api/analyses/${encodeURIComponent(id)}/review-queue${buildQuery(params)}`),
+    saveCorrection: (payload) =>
+      request("/api/review/corrections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    correctionsCsvUrl: () => "/api/review/corrections.csv",
   };
 })();

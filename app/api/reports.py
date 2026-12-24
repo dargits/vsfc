@@ -11,6 +11,7 @@ from app.api.analyses import get_store
 from app.services.analysis import build_units_df, compute_dashboard
 from app.services.issues import mine_issues_and_strengths
 from app.services.report_docx import build_export_csv, build_report_docx
+from app.services.review import apply_corrections_to_df, load_corrections_map
 
 router = APIRouter(prefix="/api/analyses", tags=["Báo cáo"])
 
@@ -35,8 +36,11 @@ def download_report_docx(
     chu_de: Optional[str] = Query(default=""),
     cam_xuc: Optional[str] = Query(default=""),
     che_do: str = Query(default="cau", pattern="^(cau|y)$"),
+    dung_nhan_da_sua: bool = Query(default=False),
 ):
     meta, rows_df, clauses = _load_ready(aid)
+    if dung_nhan_da_sua:
+        rows_df, _ = apply_corrections_to_df(rows_df, load_corrections_map())
     filters = {
         "khoa": khoa or "",
         "hoc_ky": hoc_ky or "",
@@ -67,8 +71,11 @@ def download_export_csv(
     chu_de: Optional[str] = Query(default=""),
     cam_xuc: Optional[str] = Query(default=""),
     che_do: str = Query(default="cau", pattern="^(cau|y)$"),
+    dung_nhan_da_sua: bool = Query(default=False),
 ):
     meta, rows_df, clauses = _load_ready(aid)
+    if dung_nhan_da_sua:
+        rows_df, _ = apply_corrections_to_df(rows_df, load_corrections_map())
     filters = {
         "khoa": khoa or "",
         "hoc_ky": hoc_ky or "",

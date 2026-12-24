@@ -12,6 +12,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from app.services.analysis import AnalysisStore, build_units_df, compute_dashboard
 from app.services.io_files import ALL_ROLES, guess_columns, read_tabular_bytes
 from app.services.issues import mine_issues_and_strengths
+from app.services.review import apply_corrections_to_df, load_corrections_map
 
 router = APIRouter(prefix="/api/analyses", tags=["Phân tích khảo sát"])
 
@@ -182,6 +183,7 @@ def get_analysis_dashboard(
     cam_xuc: Optional[str] = Query(default=""),
     che_do: str = Query(default="cau", pattern="^(cau|y)$"),
     min_n: Optional[int] = Query(default=None, ge=1, le=500),
+    dung_nhan_da_sua: bool = Query(default=False),
 ):
     data = get_store().get_data(aid)
     if not data:
@@ -189,6 +191,9 @@ def get_analysis_dashboard(
     meta, rows_df, clauses = data
     if meta["trang_thai"] != "hoan_thanh":
         raise HTTPException(409, f"Phiên phân tích chưa hoàn thành (trạng thái: {meta['trang_thai']}).")
+    so_dong_da_sua = 0
+    if dung_nhan_da_sua:
+        rows_df, so_dong_da_sua = apply_corrections_to_df(rows_df, load_corrections_map())
     filters = {
         "khoa": khoa or "",
         "hoc_ky": hoc_ky or "",
@@ -198,7 +203,10 @@ def get_analysis_dashboard(
         "cam_xuc": cam_xuc or "",
         "che_do": che_do,
     }
-    return compute_dashboard(rows_df, clauses, meta, filters=filters, min_n=min_n)
+    dash = compute_dashboard(rows_df, clauses, meta, filters=filters, min_n=min_n)
+    dash["dung_nhan_da_sua"] = bool(dung_nhan_da_sua)
+    dash["tong_quan"]["so_dong_da_sua"] = so_dong_da_sua
+    return dash
 
 
 @router.get("/{aid}/rows")
@@ -211,6 +219,7 @@ def get_analysis_rows(
     chu_de: Optional[str] = Query(default=""),
     cam_xuc: Optional[str] = Query(default=""),
     che_do: str = Query(default="cau", pattern="^(cau|y)$"),
+    dung_nhan_da_sua: bool = Query(default=False),
     q: Optional[str] = Query(default=""),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
@@ -222,6 +231,8 @@ def get_analysis_rows(
     meta, rows_df, clauses = data
     if meta["trang_thai"] != "hoan_thanh":
         raise HTTPException(409, "Phiên phân tích chưa hoàn thành.")
+    if dung_nhan_da_sua:
+        rows_df, _ = apply_corrections_to_df(rows_df, load_corrections_map())
 
     filters = {
         "khoa": khoa or "",
@@ -274,6 +285,7 @@ def get_analysis_issues(
     chu_de: Optional[str] = Query(default=""),
     cam_xuc: Optional[str] = Query(default=""),
     che_do: str = Query(default="cau", pattern="^(cau|y)$"),
+    dung_nhan_da_sua: bool = Query(default=False),
     min_count: int = Query(default=3, ge=1, le=50),
     top_k: int = Query(default=5, ge=1, le=20),
 ):
@@ -284,6 +296,8 @@ def get_analysis_issues(
     meta, rows_df, clauses = data
     if meta["trang_thai"] != "hoan_thanh":
         raise HTTPException(409, "Phiên phân tích chưa hoàn thành.")
+    if dung_nhan_da_sua:
+        rows_df, _ = apply_corrections_to_df(rows_df, load_corrections_map())
 
     filters = {
         "khoa": khoa or "",

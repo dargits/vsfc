@@ -19,6 +19,7 @@
       <button type="button" class="nav-btn" data-view="upload"><span class="nav-icon">📂</span>Tải dữ liệu</button>
       <button type="button" class="nav-btn" data-view="issues"><span class="nav-icon">🔎</span>Vấn đề nổi bật</button>
       <button type="button" class="nav-btn" data-view="reports"><span class="nav-icon">📄</span>Báo cáo</button>
+      <button type="button" class="nav-btn" data-view="review"><span class="nav-icon">✅</span>Hàng đợi duyệt</button>
     </nav>
     <div class="history-box">
       <div class="history-title">Phiên phân tích gần đây</div>
@@ -60,6 +61,9 @@
                 <div class="muted" id="dash-file-meta"></div>
               </div>
               <div class="btn-row">
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+                  <input type="checkbox" id="chk-use-corrected"> Dùng nhãn đã sửa
+                </label>
                 <div class="seg-toggle" role="group" aria-label="Chế độ đếm">
                   <button type="button" class="active" data-mode="cau">Đếm theo câu</button>
                   <button type="button" data-mode="y">Đếm theo ý</button>
@@ -307,6 +311,52 @@
             <div class="btn-row">
               <a id="btn-download-docx" class="btn btn-primary" href="#" download>📄 Tải báo cáo Word (.docx)</a>
               <a id="btn-download-csv" class="btn" href="#" download>📊 Tải dữ liệu kết quả (.csv UTF-8)</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== HÀNG ĐỢI DUYỆT (F8) ==================== -->
+      <section id="view-review" class="view-section hidden">
+        <div id="review-empty" class="empty-state">
+          <h3>Chưa có phiên phân tích nào để duyệt</h3>
+          <p>Mở một phiên phân tích để xem danh sách câu có độ tin cậy thấp (&lt; 60%) hoặc tiêu cực mạnh và hiệu chỉnh nhãn.</p>
+          <button type="button" class="btn btn-primary" data-go-upload>Tải tệp khảo sát</button>
+        </div>
+
+        <div id="review-content" class="hidden">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Hàng đợi duyệt &amp; sửa nhãn</h3>
+                <div class="muted" id="review-summary"></div>
+              </div>
+              <div class="btn-row">
+                <label class="hidden" for="review-mode">Lọc hàng đợi</label>
+                <select id="review-mode" style="padding:6px 10px;border:1px solid var(--line);border-radius:6px">
+                  <option value="tat_ca">Tất cả cần duyệt</option>
+                  <option value="chua_sua">Chưa sửa</option>
+                  <option value="da_sua">Đã sửa</option>
+                  <option value="tin_cay_thap">Độ tin cậy thấp (&lt; 60%)</option>
+                  <option value="tieu_cuc_manh">Tiêu cực mạnh</option>
+                </select>
+                <a class="btn btn-sm" href="/api/review/corrections.csv" download>⬇ Tải corrections.csv</a>
+              </div>
+            </div>
+            <div id="review-err" class="err-box hidden" role="alert"></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Phản hồi &amp; Lý do duyệt</th>
+                    <th>Nhãn mô hình</th>
+                    <th>Cảm xúc sửa</th>
+                    <th>Chủ đề sửa</th>
+                    <th>Lưu</th>
+                  </tr>
+                </thead>
+                <tbody id="review-tbody"></tbody>
+              </table>
             </div>
           </div>
         </div>

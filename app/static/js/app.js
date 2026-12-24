@@ -26,7 +26,9 @@
       chu_de: "",
       cam_xuc: "",
       che_do: "cau",
+      dung_nhan_da_sua: false,
     },
+    reviewMode: "tat_ca",
     rankTab: "giang_vien",
     rankSort: { key: "ti_le_tieu_cuc_thuc", dir: "desc" },
     rowsPage: { offset: 0, limit: 30, q: "", total: 0 },
@@ -78,6 +80,7 @@
     upload: "Tải dữ liệu khảo sát",
     issues: "Vấn đề nổi bật & Điểm mạnh",
     reports: "Xuất báo cáo tổng hợp",
+    review: "Hàng đợi duyệt & sửa nhãn",
   };
 
   function switchView(view) {
@@ -97,6 +100,8 @@
       refreshIssues();
     } else if (view === "reports") {
       renderReportsView();
+    } else if (view === "review") {
+      refreshReviewQueue();
     }
   }
 
@@ -146,7 +151,8 @@
 
   async function selectAnalysis(id, goDashboard) {
     state.analysisId = id;
-    state.filters = { khoa: "", hoc_ky: "", giang_vien: "", hoc_phan: "", chu_de: "", cam_xuc: "", che_do: "cau" };
+    state.filters = { khoa: "", hoc_ky: "", giang_vien: "", hoc_phan: "", chu_de: "", cam_xuc: "", che_do: "cau", dung_nhan_da_sua: false };
+    if ($("chk-use-corrected")) $("chk-use-corrected").checked = false;
     state.rowsPage.offset = 0;
     state.rowsPage.q = "";
     renderHistory();
@@ -681,6 +687,88 @@
     $("btn-download-csv").href = API.exportCsvUrl(state.analysisId, state.filters);
   }
 
+  /* ================== HÀNG ĐỢI DUYỆT (F8) ================== */
+  async function refreshReviewQueue() {
+    if (!state.analysisId) {
+      $("review-empty").classList.remove("hidden");
+      $("review-content").classList.add("hidden");
+      return;
+    }
+    $("review-empty").classList.add("hidden");
+    $("review-content").classList.remove("hidden");
+    showErr("review-err", "");
+    try {
+      const data = await API.getReviewQueue(state.analysisId, { mode: state.reviewMode, limit: 100 });
+      $("review-summary").textContent =
+        `Tổng cần duyệt: ${FMT_INT.format(data.tong)} · Chưa sửa: ${FMT_INT.format(data.chua_sua)} · Đã sửa: ${FMT_INT.format(data.da_sua)}`;
+      const labels = (state.dashboard && state.dashboard.nhan_chuan) || {
+        cam_xuc: ["Tiêu cực", "Trung tính", "Tích cực"],
+        chu_de: ["Giảng viên", "Chương trình đào tạo", "Cơ sở vật chất", "Khác"],
+      };
+      const tbody = $("review-tbody");
+      if (!data.danh_sach.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Không có câu nào trong danh sách duyệt theo bộ lọc này.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = data.danh_sach
+        .map((it, idx) => {
+          const cxOpts = labels.cam_xuc
+            .map((l) => `<option value="${esc(l)}" ${l === it.cam_xuc_sua ? "selected" : ""}>${esc(l)}</option>`)
+            .join("");
+          const cdOpts = labels.chu_de
+            .map((l) => `<option value="${esc(l)}" ${l === it.chu_de_sua ? "selected" : ""}>${esc(l)}</option>`)
+            .join("");
+          const badge = it.da_sua
+            ? `<span class="chip chip-pos">Đã sửa</span>`
+            : `<span class="chip chip-neg">Chưa sửa</span>`;
+          return `<tr data-ridx="${idx}">
+            <td>
+              <div>${esc(it.y_kien)}</div>
+              <div class="muted" style="font-size:11.5px;margin-top:3px">${badge} · ${esc((it.ly_do || []).join(" · "))}</div>
+            </td>
+            <td>
+              <div>${chipHtml(it.cam_xuc_mo_hinh)} (${FMT_DEC1.format(it.cam_xuc_do_tin_cay * 100)}%)</div>
+              <div class="muted" style="font-size:12px;margin-top:3px">${esc(it.chu_de_mo_hinh)} (${FMT_DEC1.format(it.chu_de_do_tin_cay * 100)}%)</div>
+            </td>
+            <td><select class="rv-cx" aria-label="Cảm xúc sửa">${cxOpts}</select></td>
+            <td><select class="rv-cd" aria-label="Chủ đề sửa">${cdOpts}</select></td>
+            <td><button type="button" class="btn btn-sm btn-primary rv-save-btn">Lưu</button></td>
+          </tr>`;
+        })
+        .join("");
+
+      tbody.querySelectorAll(".rv-save-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const tr = btn.closest("tr");
+          const it = data.danh_sach[Number(tr.dataset.ridx)];
+          const cxNew = tr.querySelector(".rv-cx").value;
+          const cdNew = tr.querySelector(".rv-cd").value;
+          btn.disabled = true;
+          btn.textContent = "Đang lưu…";
+          try {
+            await API.saveCorrection({
+              y_kien: it.y_kien,
+              cam_xuc_mo_hinh: it.cam_xuc_mo_hinh,
+              chu_de_mo_hinh: it.chu_de_mo_hinh,
+              cam_xuc_sua: cxNew,
+              chu_de_sua: cdNew,
+              id_phien: state.analysisId,
+              row_id: it.row_id,
+            });
+            btn.textContent = "✓ Đã lưu";
+            await refreshReviewQueue();
+          } catch (e) {
+            showErr("review-err", e.message);
+            btn.disabled = false;
+            btn.textContent = "Lưu";
+          }
+        });
+      });
+    } catch (e) {
+      showErr("review-err", e.message);
+    }
+  }
+
   /* ================== KHỞI TẠO SỰ KIỆN ================== */
   async function init() {
     // Điều hướng
@@ -721,10 +809,24 @@
       });
     });
     $("btn-reset-filters").addEventListener("click", () => {
-      state.filters = { khoa: "", hoc_ky: "", giang_vien: "", hoc_phan: "", chu_de: "", cam_xuc: "", che_do: "cau" };
+      state.filters = { khoa: "", hoc_ky: "", giang_vien: "", hoc_phan: "", chu_de: "", cam_xuc: "", che_do: "cau", dung_nhan_da_sua: false };
+      if ($("chk-use-corrected")) $("chk-use-corrected").checked = false;
       state.rowsPage.offset = 0;
       refreshDashboard();
     });
+    if ($("chk-use-corrected")) {
+      $("chk-use-corrected").addEventListener("change", (e) => {
+        state.filters.dung_nhan_da_sua = e.target.checked;
+        state.rowsPage.offset = 0;
+        refreshDashboard();
+      });
+    }
+    if ($("review-mode")) {
+      $("review-mode").addEventListener("change", (e) => {
+        state.reviewMode = e.target.value;
+        refreshReviewQueue();
+      });
+    }
 
     // Bảng xếp hạng
     $("tab-rank-gv").addEventListener("click", () => {
