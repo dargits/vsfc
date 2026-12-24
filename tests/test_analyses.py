@@ -148,7 +148,12 @@ def test_luong_tac_vu_nen_va_luu_dia(tmp_path, monkeypatch):
 
     assert status_data is not None and status_data["trang_thai"] == "hoan_thanh"
     assert status_data["tien_do"] == 100.0
+    assert "vi_tri_hang_doi" in status_data and "hang_doi" in status_data
     assert status_data["so_dong"] == 4 and status_data["so_dong_hop_le"] == 3 and status_data["so_dong_bo_qua"] == 1
+
+    # Kiểm tra /api/analyses trả kèm hang_doi
+    lst = client.get("/api/analyses").json()
+    assert "hang_doi" in lst and isinstance(lst["hang_doi"], list)
 
     # Kiểm tra tệp đã ghi xuống đĩa (CSV + JSON)
     out_dir = tmp_path / "analyses" / aid

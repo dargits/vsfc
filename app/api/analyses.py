@@ -39,7 +39,8 @@ def _check_upload_limits(raw: bytes, df_len: int) -> None:
 
 @router.get("")
 def list_analyses():
-    return {"danh_sach": get_store().list_analyses()}
+    store = get_store()
+    return {"danh_sach": store.list_analyses(), "hang_doi": store.get_queue()}
 
 
 @router.post("/inspect")
@@ -117,10 +118,13 @@ async def create_analysis(
     )
     return {
         "id": job["id"],
+        "ten_tep": job["ten_tep"],
         "trang_thai": job["trang_thai"],
         "so_dong": job["so_dong"],
         "so_dong_hop_le": job["so_dong_hop_le"],
         "cot_anh_xa": job["cot_anh_xa"],
+        "vi_tri_hang_doi": job.get("vi_tri_hang_doi", 0),
+        "hang_doi": job.get("hang_doi", []),
     }
 
 
@@ -195,10 +199,13 @@ def create_gsheet_analysis(body: GSheetAnalysisIn):
     )
     return {
         "id": job["id"],
+        "ten_tep": job["ten_tep"],
         "trang_thai": job["trang_thai"],
         "so_dong": job["so_dong"],
         "so_dong_hop_le": job["so_dong_hop_le"],
         "cot_anh_xa": job["cot_anh_xa"],
+        "vi_tri_hang_doi": job.get("vi_tri_hang_doi", 0),
+        "hang_doi": job.get("hang_doi", []),
     }
 
 
@@ -225,10 +232,13 @@ def create_demo_analysis(n_rows: int = Query(default=1500, ge=20, le=3000)):
     )
     return {
         "id": job["id"],
+        "ten_tep": job["ten_tep"],
         "trang_thai": job["trang_thai"],
         "so_dong": job["so_dong"],
         "so_dong_hop_le": job["so_dong_hop_le"],
         "la_du_lieu_demo": True,
+        "vi_tri_hang_doi": job.get("vi_tri_hang_doi", 0),
+        "hang_doi": job.get("hang_doi", []),
     }
 
 
@@ -247,6 +257,9 @@ def analysis_status(aid: str):
         "so_dong_da_xu_ly": st["so_dong_da_xu_ly"],
         "so_dong_bo_qua": st["so_dong_bo_qua"],
         "thoi_gian_giay": st.get("thoi_gian_giay", 0.0),
+        "da_chay_giay": st.get("da_chay_giay", 0.0),
+        "vi_tri_hang_doi": st.get("vi_tri_hang_doi", 0),
+        "hang_doi": st.get("hang_doi", []),
         "loi": st.get("loi", ""),
         "la_du_lieu_demo": bool(st.get("la_du_lieu_demo", False)),
     }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Phân tích phản hồi sinh viên</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <link rel="stylesheet" href="/static/css/app.css?v=20261224b">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261224c">
 </head>
 <body>
 <div id="top-loader" class="top-loader hidden" aria-hidden="true"></div>
@@ -73,6 +73,18 @@
       </div>
       <span class="model-pill" id="model-info"><span class="dot"></span>Đang kiểm tra mô hình…</span>
     </header>
+
+    <div id="global-queue-bar" class="global-queue-bar hidden" role="status" aria-live="polite">
+      <div class="gq-row">
+        <div class="gq-info">
+          <span class="status-dot running"></span>
+          <span id="gq-text">Đang xử lý…</span>
+          <span id="gq-waiting-badge" class="chip chip-acc hidden"></span>
+        </div>
+        <button type="button" class="btn btn-sm btn-soft" id="btn-gq-open">Xem hàng đợi</button>
+      </div>
+      <div class="gq-bar"><div class="gq-bar-fill" id="gq-fill" style="width:0%"></div></div>
+    </div>
 
     <main class="main-area">
       <!-- ==================== TỔNG QUAN ==================== -->
@@ -292,9 +304,13 @@
       <!-- ==================== TẢI DỮ LIỆU ==================== -->
       <section id="view-upload" class="view-section hidden">
         <div class="card hidden" id="progress-card" role="status">
-          <h3 class="card-title">Đang phân tích tệp khảo sát…</h3>
+          <div class="card-header" style="margin-bottom:6px">
+            <h3 class="card-title" id="progress-title">Hàng đợi &amp; tiến độ phân tích</h3>
+            <span class="chip chip-acc" id="progress-badge">Đang xử lý</span>
+          </div>
           <div class="progress-wrap"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
           <div class="muted" id="progress-text"></div>
+          <div id="queue-list" class="queue-items hidden"></div>
         </div>
 
         <div id="upload-err" class="err-box hidden" role="alert" style="margin-top:0;margin-bottom:14px"></div>
@@ -504,8 +520,8 @@
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
 <script src="/static/vendor/chart.umd.min.js"></script>
-<script src="/static/js/api.js?v=20261224b"></script>
-<script src="/static/js/charts.js?v=20261224b"></script>
-<script src="/static/js/app.js?v=20261224b"></script>
+<script src="/static/js/api.js?v=20261224c"></script>
+<script src="/static/js/charts.js?v=20261224c"></script>
+<script src="/static/js/app.js?v=20261224c"></script>
 </body>
 </html>

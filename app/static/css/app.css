@@ -241,8 +241,71 @@ button, input, select, textarea { font: inherit; color: inherit; }
   flex-shrink: 0;
   background: var(--pos);
 }
-.status-dot.running { background: #e67e22; }
+.status-dot.running { background: #e67e22; animation: pulse-dot 1.2s infinite; }
+.status-dot.queued { background: #3b82f6; }
 .status-dot.err { background: var(--neg); }
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* Global live queue banner below topbar */
+.global-queue-bar {
+  background: #f0f6fc;
+  border-bottom: 1px solid #c6dcf2;
+  padding: 9px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gq-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.gq-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--acc);
+  font-weight: 600;
+}
+.gq-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: #d8e6f5;
+  overflow: hidden;
+}
+.gq-bar-fill {
+  height: 100%;
+  background: var(--acc);
+  border-radius: 99px;
+  transition: width 0.25s ease;
+}
+
+/* Queue list inside progress card */
+.queue-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.queue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 12.5px;
+}
 .history-item .h-meta {
   display: block;
   font-size: 11px;

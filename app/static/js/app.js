@@ -45,6 +45,8 @@
     pendingGSheetUrl: "",
     showAllAlerts: false,
     pollTimer: null,
+    activeJobId: null,
+    queue: [],
     history: [],
   };
 
@@ -140,12 +142,17 @@
     }
   }
 
-  /* Lịch sử phiên phân tích */
+  /* Lịch sử phiên phân tích & Hàng đợi */
   async function loadHistory(autoSelectFirst) {
     try {
       const data = await API.listAnalyses();
       state.history = data.danh_sach || [];
+      state.queue = data.hang_doi || [];
       renderHistory();
+      renderQueueUI(state.queue);
+      if (state.queue.length > 0 && !state.pollTimer) {
+        startQueueMonitor(state.activeJobId || state.queue[0].id);
+      }
       if (autoSelectFirst && !state.analysisId) {
         const done = state.history.find((h) => h.trang_thai === "hoan_thanh");
         if (done) {
@@ -169,13 +176,21 @@
         const active = item.id === state.analysisId ? "active" : "";
         const tag = item.la_du_lieu_demo ? " · Minh họa" : "";
         const dotCls =
-          item.trang_thai === "hoan_thanh" ? "" : item.trang_thai === "loi" ? "err" : "running";
+          item.trang_thai === "hoan_thanh"
+            ? ""
+            : item.trang_thai === "loi"
+            ? "err"
+            : item.trang_thai === "dang_cho"
+            ? "queued"
+            : "running";
         const st =
           item.trang_thai === "hoan_thanh"
             ? `${FMT_INT.format(item.so_dong_hop_le)} ý kiến${tag}`
             : item.trang_thai === "loi"
             ? "Lỗi xử lý"
-            : `Đang xử lý (${FMT_DEC1.format(item.tien_do)}%)`;
+            : item.trang_thai === "dang_cho"
+            ? `Chờ lượt (#${item.vi_tri_hang_doi || 1})`
+            : `Đang chạy (${FMT_DEC1.format(item.tien_do)}%)`;
         return `<button class="history-item ${active}" data-aid="${esc(item.id)}" title="${esc(item.ten_tep)}">
           <span class="h-name"><span class="status-dot ${dotCls}"></span>${esc(item.ten_tep)}</span>
           <span class="h-meta">${st}</span>
@@ -187,14 +202,83 @@
     });
   }
 
+  function renderQueueUI(queue) {
+    const gqBar = $("global-queue-bar");
+    const progCard = $("progress-card");
+    const qListEl = $("queue-list");
+    if (!queue || !queue.length) {
+      if (gqBar) gqBar.classList.add("hidden");
+      if (progCard) progCard.classList.add("hidden");
+      if (qListEl) qListEl.classList.add("hidden");
+      return;
+    }
+
+    const running = queue.find((q) => q.trang_thai === "dang_xu_ly") || queue[0];
+    const waiting = queue.filter((q) => q.id !== running.id);
+    const pct = Math.max(2, running.tien_do || 0);
+    const timeNote = running.da_chay_giay > 0 ? ` · ${FMT_DEC1.format(running.da_chay_giay)}s` : "";
+    const statusLine =
+      running.trang_thai === "dang_xu_ly"
+        ? `Đang phân tích ${running.ten_tep}: ${FMT_DEC1.format(running.tien_do)}% (${FMT_INT.format(running.so_dong_da_xu_ly)} / ${FMT_INT.format(running.so_dong_hop_le)} ý kiến${timeNote})`
+        : `Đang chuẩn bị xử lý ${running.ten_tep} (${FMT_INT.format(running.so_dong_hop_le)} ý kiến)…`;
+
+    if (gqBar) {
+      gqBar.classList.remove("hidden");
+      $("gq-text").textContent = statusLine;
+      $("gq-fill").style.width = `${pct}%`;
+      const wb = $("gq-waiting-badge");
+      if (waiting.length > 0) {
+        wb.textContent = `+${waiting.length} tệp trong hàng đợi`;
+        wb.classList.remove("hidden");
+      } else {
+        wb.classList.add("hidden");
+      }
+    }
+
+    if (progCard) {
+      progCard.classList.remove("hidden");
+      if ($("progress-title")) $("progress-title").textContent = `Đang xử lý: ${running.ten_tep}`;
+      if ($("progress-badge")) {
+        $("progress-badge").textContent =
+          waiting.length > 0 ? `Đang chạy · ${waiting.length} chờ` : `${FMT_DEC1.format(running.tien_do)}%`;
+      }
+      $("progress-fill").style.width = `${pct}%`;
+      $("progress-text").textContent = statusLine;
+    }
+
+    if (qListEl) {
+      if (waiting.length > 0) {
+        qListEl.classList.remove("hidden");
+        qListEl.innerHTML =
+          `<div class="muted" style="font-weight:600">Hàng đợi chờ xử lý (${waiting.length}):</div>` +
+          waiting
+            .map(
+              (w, idx) => `<div class="queue-row">
+                <span><b>#${w.vi_tri_hang_doi || idx + 1}</b> · ${esc(w.ten_tep)} <span class="muted">(${FMT_INT.format(w.so_dong_hop_le)} ý kiến)</span></span>
+                <span class="chip chip-acc">Đang chờ lượt</span>
+              </div>`
+            )
+            .join("");
+      } else {
+        qListEl.classList.add("hidden");
+        qListEl.innerHTML = "";
+      }
+    }
+  }
+
   async function selectAnalysis(id, goDashboard) {
     const item = state.history.find((h) => h.id === id);
     if (item && (item.trang_thai === "dang_xu_ly" || item.trang_thai === "dang_cho")) {
-      state.analysisId = id;
+      state.activeJobId = id;
       renderHistory();
       switchView("upload");
-      startPolling(id);
-      toast("Phiên này đang được phân tích, vui lòng chờ hoàn tất…", "info");
+      startQueueMonitor(id);
+      toast(
+        item.trang_thai === "dang_cho"
+          ? `Phiên này đang ở vị trí #${item.vi_tri_hang_doi || 1} trong hàng đợi.`
+          : "Phiên này đang được phân tích, vui lòng theo dõi tiến độ.",
+        "info"
+      );
       return;
     }
     if (item && item.trang_thai === "loi") {
@@ -729,52 +813,60 @@
     }
   }
 
-  function setUploadBusy(busy) {
-    if ($("btn-start-analysis")) $("btn-start-analysis").disabled = busy;
-    if ($("btn-demo-data")) $("btn-demo-data").disabled = busy;
-    if ($("btn-inspect-gsheet")) $("btn-inspect-gsheet").disabled = busy;
-  }
+  function startQueueMonitor(focusAid) {
+    if (focusAid) state.activeJobId = focusAid;
+    if (state.pollTimer) return;
 
-  function startPolling(aid) {
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    setUploadBusy(true);
-    $("mapping-card").classList.add("hidden");
-    $("progress-card").classList.remove("hidden");
-    $("progress-fill").style.width = "2%";
-    $("progress-text").textContent = "Đang khởi tạo tác vụ phân tích…";
-
-    const poll = async () => {
+    const tick = async () => {
       try {
-        const st = await API.getStatus(aid);
-        const pct = Math.max(2, st.tien_do || 0);
-        $("progress-fill").style.width = `${pct}%`;
-        $("progress-text").textContent = `Đã xử lý ${FMT_INT.format(st.so_dong_da_xu_ly)} / ${FMT_INT.format(st.so_dong_hop_le)} ý kiến hợp lệ (${FMT_DEC1.format(st.tien_do)}%)`;
-        if (st.trang_thai === "hoan_thanh") {
+        const listData = await API.listAnalyses();
+        state.history = listData.danh_sach || [];
+        state.queue = listData.hang_doi || [];
+        renderHistory();
+        renderQueueUI(state.queue);
+
+        if (state.activeJobId) {
+          const tracked = state.history.find((h) => h.id === state.activeJobId);
+          if (tracked && tracked.trang_thai === "hoan_thanh") {
+            const doneId = state.activeJobId;
+            state.activeJobId = null;
+            toast(`Hoàn tất phân tích ${tracked.ten_tep} (${FMT_INT.format(tracked.so_dong_hop_le)} ý kiến)!`, "ok");
+            if (state.view === "upload" || !state.analysisId) {
+              await selectAnalysis(doneId, true);
+            }
+          } else if (tracked && tracked.trang_thai === "loi") {
+            const st = await API.getStatus(state.activeJobId);
+            state.activeJobId = null;
+            showErr("upload-err", st.loi || "Phân tích thất bại.");
+            toast(`Phân tích ${tracked.ten_tep} thất bại`, "err");
+          }
+        }
+
+        if (!state.queue.length) {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
-          setUploadBusy(false);
-          $("progress-card").classList.add("hidden");
-          toast(`Hoàn tất phân tích ${FMT_INT.format(st.so_dong_hop_le)} ý kiến!`, "ok");
-          await loadHistory(false);
-          await selectAnalysis(aid, true);
-        } else if (st.trang_thai === "loi") {
-          clearInterval(state.pollTimer);
-          state.pollTimer = null;
-          setUploadBusy(false);
-          $("progress-card").classList.add("hidden");
-          showErr("upload-err", st.loi || "Phân tích thất bại.");
-          toast("Phân tích thất bại", "err");
-          await loadHistory(false);
         }
       } catch (e) {
         clearInterval(state.pollTimer);
         state.pollTimer = null;
-        setUploadBusy(false);
-        showErr("upload-err", e.message);
+        console.error("Lỗi theo dõi hàng đợi:", e);
       }
     };
-    poll();
-    state.pollTimer = setInterval(poll, 700);
+
+    tick();
+    state.pollTimer = setInterval(tick, 900);
+  }
+
+  function notifyJobStarted(job) {
+    const pos = job.vi_tri_hang_doi || 0;
+    const qLen = (job.hang_doi || []).length;
+    const name = job.ten_tep || "tệp khảo sát";
+    const n = FMT_INT.format(job.so_dong_hop_le || 0);
+    if (pos > 0 && qLen > 1) {
+      toast(`Đã thêm ${name} (${n} ý kiến) vào hàng đợi vị trí #${pos}.`, "info");
+    } else {
+      toast(`Đã bắt đầu phân tích ${name} (${n} ý kiến)…`, "ok");
+    }
   }
 
   async function startFileAnalysis() {
@@ -790,30 +882,35 @@
       khoa: $("map-khoa").value,
       hoc_ky: $("map-hoc-ky").value,
     };
-    setUploadBusy(true);
+    const btn = $("btn-start-analysis");
+    btn.disabled = true;
     try {
       const job = state.pendingGSheetUrl
         ? await API.createGSheetAnalysis(state.pendingGSheetUrl, colMap)
         : await API.createAnalysis(state.pendingFile, colMap);
-      await loadHistory(false);
-      startPolling(job.id);
+      $("mapping-card").classList.add("hidden");
+      notifyJobStarted(job);
+      startQueueMonitor(job.id);
     } catch (e) {
-      setUploadBusy(false);
       showErr("upload-err", e.message);
+    } finally {
+      setTimeout(() => { btn.disabled = false; }, 1000);
     }
   }
 
   async function startDemoAnalysis() {
     showErr("upload-err", "");
-    setUploadBusy(true);
+    const btn = $("btn-demo-data");
+    if (btn) btn.disabled = true;
     try {
       const job = await API.startDemo();
-      await loadHistory(false);
       switchView("upload");
-      startPolling(job.id);
+      notifyJobStarted(job);
+      startQueueMonitor(job.id);
     } catch (e) {
-      setUploadBusy(false);
       showErr("upload-err", e.message);
+    } finally {
+      setTimeout(() => { if (btn) btn.disabled = false; }, 1000);
     }
   }
 
@@ -1008,6 +1105,9 @@
     document.querySelectorAll("[data-go-demo]").forEach((b) =>
       b.addEventListener("click", startDemoAnalysis)
     );
+    if ($("btn-gq-open")) {
+      $("btn-gq-open").addEventListener("click", () => switchView("upload"));
+    }
 
     const filterMap = [
       ["f-khoa", "khoa"],

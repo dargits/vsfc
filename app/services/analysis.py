@@ -387,8 +387,49 @@ class AnalysisStore:
             if old_dir.exists():
                 shutil.rmtree(old_dir, ignore_errors=True)
 
+    def _queue_snapshot_locked(self) -> list[dict]:
+        """Trả danh sách các tác vụ đang chạy hoặc đang chờ theo đúng thứ tự xử lý."""
+        active = [
+            m for m in self._jobs.values()
+            if m.get("trang_thai") in ("dang_xu_ly", "dang_cho")
+        ]
+        # Đưa tác vụ đang xử lý lên đầu, giữ nguyên thứ tự FIFO cho các tác vụ đang chờ
+        active.sort(key=lambda m: (0 if m.get("trang_thai") == "dang_xu_ly" else 1, m.get("thoi_gian_tao", "")))
+        snap = []
+        waiting_pos = 0
+        now = time.time()
+        for m in active:
+            st = m.get("trang_thai")
+            if st == "dang_xu_ly":
+                pos = 0
+                started = m.get("_started_ts")
+                elapsed = round(max(0.0, now - started), 1) if started else 0.0
+            else:
+                waiting_pos += 1
+                pos = waiting_pos
+                elapsed = 0.0
+            snap.append({
+                "id": m["id"],
+                "ten_tep": m.get("ten_tep", ""),
+                "trang_thai": st,
+                "tien_do": m.get("tien_do", 0.0),
+                "so_dong": m.get("so_dong", 0),
+                "so_dong_hop_le": m.get("so_dong_hop_le", 0),
+                "so_dong_da_xu_ly": m.get("so_dong_da_xu_ly", 0),
+                "vi_tri_hang_doi": pos,
+                "da_chay_giay": elapsed,
+                "la_du_lieu_demo": bool(m.get("la_du_lieu_demo", False)),
+            })
+        return snap
+
+    def get_queue(self) -> list[dict]:
+        with self._lock:
+            return self._queue_snapshot_locked()
+
     def list_analyses(self) -> list[dict]:
         with self._lock:
+            queue = self._queue_snapshot_locked()
+            pos_by_id = {q["id"]: q["vi_tri_hang_doi"] for q in queue}
             items = list(self._jobs.values())
         items.reverse()
         return [
@@ -399,7 +440,9 @@ class AnalysisStore:
                 "tien_do": m.get("tien_do", 100.0),
                 "so_dong": m.get("so_dong", 0),
                 "so_dong_hop_le": m.get("so_dong_hop_le", 0),
+                "so_dong_da_xu_ly": m.get("so_dong_da_xu_ly", 0),
                 "so_dong_bo_qua": m.get("so_dong_bo_qua", 0),
+                "vi_tri_hang_doi": pos_by_id.get(m["id"], 0),
                 "thoi_gian_tao": m.get("thoi_gian_tao", ""),
                 "thoi_gian_giay": m.get("thoi_gian_giay", 0.0),
                 "la_du_lieu_demo": bool(m.get("la_du_lieu_demo", False)),
@@ -410,7 +453,17 @@ class AnalysisStore:
     def get_status(self, aid: str) -> dict | None:
         with self._lock:
             m = self._jobs.get(aid)
-            return dict(m) if m else None
+            if not m:
+                return None
+            out = dict(m)
+            queue = self._queue_snapshot_locked()
+        pos_map = {q["id"]: q for q in queue}
+        qinfo = pos_map.get(aid)
+        out["vi_tri_hang_doi"] = qinfo["vi_tri_hang_doi"] if qinfo else 0
+        out["da_chay_giay"] = qinfo["da_chay_giay"] if qinfo else out.get("thoi_gian_giay", 0.0)
+        out["hang_doi"] = queue
+        out.pop("_started_ts", None)
+        return out
 
     def get_data(self, aid: str) -> tuple[dict, pd.DataFrame, list[dict]] | None:
         with self._lock:
@@ -479,11 +532,16 @@ class AnalysisStore:
         with self._lock:
             self._jobs[aid] = meta
             self._enforce_limit_locked()
+            queue = self._queue_snapshot_locked()
+            pos = next((q["vi_tri_hang_doi"] for q in queue if q["id"] == aid), 0)
 
         self._executor.submit(
             self._run_job, aid, df.copy(), texts, valid_mask, column_map, predictor, split_multi
         )
-        return dict(meta)
+        out = dict(meta)
+        out["vi_tri_hang_doi"] = pos
+        out["hang_doi"] = queue
+        return out
 
     def _update_job(self, aid: str, **fields: Any) -> None:
         with self._lock:
@@ -501,7 +559,7 @@ class AnalysisStore:
         split_multi: bool = True,
     ) -> None:
         t0 = time.perf_counter()
-        self._update_job(aid, trang_thai="dang_xu_ly", tien_do=0.0)
+        self._update_job(aid, trang_thai="dang_xu_ly", tien_do=0.0, _started_ts=time.time())
         try:
             n_total = len(texts)
             opt_vals: dict[str, list[str]] = {}
@@ -606,6 +664,7 @@ class AnalysisStore:
             )
             with self._lock:
                 meta_snap = dict(self._jobs[aid])
+            meta_snap.pop("_started_ts", None)
             meta_snap.update(
                 trang_thai="hoan_thanh",
                 tien_do=100.0,
