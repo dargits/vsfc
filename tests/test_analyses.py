@@ -171,3 +171,29 @@ def test_luong_tac_vu_nen_va_luu_dia(tmp_path, monkeypatch):
     assert any(item["id"] == aid for item in store2.list_analyses())
     reloaded = store2.get_data(aid)
     assert reloaded is not None and len(reloaded[1]) == 4
+
+
+def test_du_lieu_minh_hoa_va_api_demo(tmp_path, monkeypatch):
+    from scripts.tao_du_lieu_demo import DEMO_NOTE, tao_du_lieu_demo
+
+    df_a = tao_du_lieu_demo(n_rows=60, seed=2025)
+    df_b = tao_du_lieu_demo(n_rows=60, seed=2025)
+    assert len(df_a) == 60
+    assert df_a.equals(df_b)  # tái lập theo seed cố định
+    assert (df_a["ghi_chu"] == DEMO_NOTE).all()
+
+    store = AnalysisStore(results_dir=tmp_path / "analyses", max_analyses=5, batch_size=32)
+    monkeypatch.setattr(analyses_api, "_store", store)
+    r = client.post("/api/analyses/demo?n_rows=30")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["la_du_lieu_demo"] is True
+    aid = j["id"]
+    deadline = time.time() + 15
+    while time.time() < deadline:
+        if client.get(f"/api/analyses/{aid}/status").json()["trang_thai"] == "hoan_thanh":
+            break
+        time.sleep(0.1)
+    dash = client.get(f"/api/analyses/{aid}").json()
+    assert dash["la_du_lieu_demo"] is True
+    assert dash["tong_quan"]["so_y_kien"] == 30

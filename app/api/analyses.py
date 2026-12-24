@@ -121,6 +121,36 @@ async def create_analysis(
     }
 
 
+@router.post("/demo")
+def create_demo_analysis(n_rows: int = Query(default=1500, ge=20, le=3000)):
+    """F6 – Khởi chạy phân tích trên dữ liệu minh họa (seed cố định, đánh dấu rõ không phải khảo sát thật)."""
+    from app.main import get_predictor
+    from scripts.tao_du_lieu_demo import tao_du_lieu_demo
+
+    df = tao_du_lieu_demo(n_rows=n_rows, seed=2025)
+    col_map = {
+        "y_kien": "y_kien",
+        "giang_vien": "giang_vien",
+        "hoc_phan": "hoc_phan",
+        "khoa": "khoa",
+        "hoc_ky": "hoc_ky",
+    }
+    job = get_store().start_job(
+        df=df,
+        filename="du_lieu_minh_hoa.csv",
+        column_map=col_map,
+        predictor=get_predictor(),
+        is_demo=True,
+    )
+    return {
+        "id": job["id"],
+        "trang_thai": job["trang_thai"],
+        "so_dong": job["so_dong"],
+        "so_dong_hop_le": job["so_dong_hop_le"],
+        "la_du_lieu_demo": True,
+    }
+
+
 @router.get("/{aid}/status")
 def analysis_status(aid: str):
     st = get_store().get_status(aid)
