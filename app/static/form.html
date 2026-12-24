@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phiếu khảo sát sinh viên</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <style>
+    :root { --bg:#f3f6fa; --card:#fff; --ink:#172330; --muted:#64748b; --line:#dfe6ee; --acc:#1f4e79; --neg:#c0392b; --pos:#2e8b57; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--ink); line-height:1.55; padding:24px 14px 60px; }
+    .wrap { max-width:680px; margin:0 auto; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px 22px; margin-bottom:14px; box-shadow:0 1px 3px rgba(15,23,42,.05); }
+    .hero { border-top:6px solid var(--acc); }
+    .hero h1 { margin:0 0 6px; font-size:22px; color:var(--ink); }
+    .meta { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .pill { font-size:12px; background:#edf4fb; color:var(--acc); padding:3px 10px; border-radius:999px; font-weight:600; }
+    .muted { color:var(--muted); font-size:13.5px; }
+    .q-title { font-weight:600; font-size:15px; margin-bottom:10px; }
+    .req { color:var(--neg); margin-left:4px; }
+    input[type="text"], textarea { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:7px; font:inherit; }
+    textarea { min-height:92px; resize:vertical; }
+    input:focus, textarea:focus { outline:none; border-color:var(--acc); box-shadow:0 0 0 3px rgba(31,78,121,.15); }
+    .opt-list { display:flex; flex-direction:column; gap:8px; }
+    .opt-item { display:flex; align-items:center; gap:9px; padding:7px 10px; border:1px solid var(--line); border-radius:7px; cursor:pointer; }
+    .opt-item:hover { background:#f8fafc; }
+    .stars { display:flex; gap:8px; }
+    .star-btn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:8px 14px; cursor:pointer; font-size:15px; font-weight:600; color:var(--muted); }
+    .star-btn.on { background:#edf4fb; border-color:var(--acc); color:var(--acc); }
+    .btn { background:var(--acc); color:#fff; border:none; padding:10px 22px; border-radius:8px; font:inherit; font-weight:600; cursor:pointer; }
+    .btn:hover { background:#163b5c; }
+    .btn:disabled { opacity:.55; cursor:not-allowed; }
+    .err { background:#fef2f1; border:1px solid #f4c6c2; color:#962218; padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:13.5px; }
+    .ok-box { text-align:center; padding:34px 20px; }
+    .ok-box h2 { color:var(--pos); margin:0 0 8px; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div id="loading" class="card muted" style="text-align:center">Đang tải biểu mẫu khảo sát…</div>
+  <div id="err-box" class="err hidden"></div>
+
+  <form id="survey-form" class="hidden" novalidate>
+    <div class="card hero">
+      <h1 id="f-title"></h1>
+      <div id="f-desc" class="muted"></div>
+      <div id="f-meta" class="meta"></div>
+    </div>
+    <div id="q-container"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <a href="/" class="muted" style="text-decoration:none">← Về trang hệ thống</a>
+      <button type="submit" class="btn" id="btn-submit">Gửi phản hồi</button>
+    </div>
+  </form>
+
+  <div id="done-card" class="card ok-box hidden">
+    <h2>✓ Cảm ơn bạn đã gửi phản hồi!</h2>
+    <p class="muted">Ý kiến của bạn đã được ghi nhận vào hệ thống khảo sát.</p>
+    <div style="margin-top:16px">
+      <button type="button" class="btn" id="btn-again">Gửi phản hồi khác</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const slug = window.location.pathname.split("/").filter(Boolean).pop() || "";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  let formDef = null;
+  const ratingState = {};
+
+  function showErr(msg) {
+    if (!msg) { $("err-box").classList.add("hidden"); return; }
+    $("err-box").textContent = msg;
+    $("err-box").classList.remove("hidden");
+  }
+
+  function renderQuestions(qs) {
+    $("q-container").innerHTML = qs.map((q) => {
+      const req = q.required ? '<span class="req">*</span>' : "";
+      let body = "";
+      if (q.qtype === "short_text") {
+        body = `<input type="text" name="${esc(q.id)}" placeholder="Nhập câu trả lời ngắn…">`;
+      } else if (q.qtype === "paragraph") {
+        body = `<textarea name="${esc(q.id)}" placeholder="Nhập ý kiến của bạn…"></textarea>`;
+      } else if (q.qtype === "multiple_choice") {
+        body = `<div class="opt-list">${(q.options || []).map((o) =>
+          `<label class="opt-item"><input type="radio" name="${esc(q.id)}" value="${esc(o)}"><span>${esc(o)}</span></label>`
+        ).join("")}</div>`;
+      } else if (q.qtype === "checkboxes") {
+        body = `<div class="opt-list">${(q.options || []).map((o) =>
+          `<label class="opt-item"><input type="checkbox" name="${esc(q.id)}" value="${esc(o)}"><span>${esc(o)}</span></label>`
+        ).join("")}</div>`;
+      } else if (q.qtype === "rating") {
+        body = `<div class="stars" data-qid="${esc(q.id)}">${[1,2,3,4,5].map((n) =>
+          `<button type="button" class="star-btn" data-val="${n}">${n} ★</button>`
+        ).join("")}</div>`;
+      }
+      return `<div class="card"><div class="q-title">${esc(q.label)}${req}</div>${body}</div>`;
+    }).join("");
+
+    document.querySelectorAll(".stars").forEach((box) => {
+      const qid = box.dataset.qid;
+      box.querySelectorAll(".star-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          ratingState[qid] = Number(btn.dataset.val);
+          box.querySelectorAll(".star-btn").forEach((b) =>
+            b.classList.toggle("on", Number(b.dataset.val) <= ratingState[qid])
+          );
+        });
+      });
+    });
+  }
+
+  async function load() {
+    try {
+      const r = await fetch(`/api/forms/public/${encodeURIComponent(slug)}`);
+      const data = await r.json();
+      $("loading").classList.add("hidden");
+      if (!r.ok) { showErr(data.detail || "Không tải được biểu mẫu."); return; }
+      formDef = data;
+      document.title = data.title;
+      $("f-title").textContent = data.title;
+      $("f-desc").textContent = data.description || "";
+      const pills = [data.giang_vien, data.hoc_phan, data.khoa, data.hoc_ky].filter(Boolean);
+      $("f-meta").innerHTML = pills.map((p) => `<span class="pill">${esc(p)}</span>`).join("");
+      if (data.status !== "dang_mo") {
+        showErr("Biểu mẫu khảo sát này hiện đã đóng, không còn nhận phản hồi.");
+        return;
+      }
+      renderQuestions(data.questions || []);
+      $("survey-form").classList.remove("hidden");
+    } catch (e) {
+      $("loading").classList.add("hidden");
+      showErr("Không kết nối được tới máy chủ.");
+    }
+  }
+
+  $("survey-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showErr("");
+    if (!formDef) return;
+    const answers = {};
+    for (const q of formDef.questions) {
+      if (q.qtype === "checkboxes") {
+        answers[q.id] = Array.from(document.querySelectorAll(`input[name="${q.id}"]:checked`)).map((el) => el.value);
+      } else if (q.qtype === "multiple_choice") {
+        const checked = document.querySelector(`input[name="${q.id}"]:checked`);
+        answers[q.id] = checked ? checked.value : "";
+      } else if (q.qtype === "rating") {
+        answers[q.id] = ratingState[q.id] || "";
+      } else {
+        const el = document.querySelector(`[name="${q.id}"]`);
+        answers[q.id] = el ? el.value : "";
+      }
+    }
+    const btn = $("btn-submit");
+    btn.disabled = true;
+    btn.textContent = "Đang gửi…";
+    try {
+      const r = await fetch(`/api/forms/public/${encodeURIComponent(slug)}/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        showErr(data.detail || "Không gửi được phản hồi.");
+      } else {
+        $("survey-form").classList.add("hidden");
+        $("done-card").classList.remove("hidden");
+      }
+    } catch {
+      showErr("Lỗi kết nối khi gửi phản hồi.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Gửi phản hồi";
+    }
+  });
+
+  $("btn-again").addEventListener("click", () => {
+    $("survey-form").reset();
+    Object.keys(ratingState).forEach((k) => delete ratingState[k]);
+    document.querySelectorAll(".star-btn").forEach((b) => b.classList.remove("on"));
+    $("done-card").classList.add("hidden");
+    $("survey-form").classList.remove("hidden");
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

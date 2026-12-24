@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Phân tích phản hồi sinh viên</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <link rel="stylesheet" href="/static/css/app.css?v=20261224d">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261224e">
 </head>
 <body>
 <div id="top-loader" class="top-loader hidden" aria-hidden="true"></div>
@@ -54,6 +54,14 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         Hàng đợi duyệt
       </button>
+
+      <div id="nav-forms-group" class="hidden">
+        <div class="nav-section-label">Thu thập khảo sát</div>
+        <button type="button" class="nav-btn" data-view="forms" id="nav-btn-forms">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+          Biểu mẫu khảo sát
+        </button>
+      </div>
 
       <div id="nav-admin-group" class="hidden">
         <div class="nav-section-label">Quản trị</div>
@@ -510,6 +518,64 @@
         </div>
       </section>
 
+      <!-- ==================== BIỂU MẪU KHẢO SÁT (ADMIN & GIẢNG VIÊN) ==================== -->
+      <section id="view-forms" class="view-section hidden">
+        <div id="forms-err" class="err-box hidden" role="alert" style="margin-top:0;margin-bottom:14px"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Tạo biểu mẫu khảo sát mới (giống Google Form)</h3>
+              <div class="muted">Chia sẻ đường dẫn công khai để sinh viên điền, xuất CSV, nhập file vào Form hoặc phân tích AI trực tiếp.</div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm btn-soft" id="btn-form-template">Chèn mẫu khảo sát học phần</button>
+              <button type="button" class="btn btn-primary" id="btn-create-form">Tạo biểu mẫu</button>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:12px">
+            <div class="field"><label for="fm-title">Tiêu đề biểu mẫu (bắt buộc)</label><input type="text" id="fm-title" placeholder="Ví dụ: Khảo sát ý kiến sinh viên học phần CSDL - HK1 2026-2027"></div>
+            <div class="field"><label for="fm-desc">Mô tả ngắn</label><input type="text" id="fm-desc" placeholder="Ý kiến của sinh viên được thu thập ẩn danh nhằm cải tiến chất lượng giảng dạy."></div>
+          </div>
+          <div class="filter-bar" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px">
+            <div class="field"><label for="fm-gv">Giảng viên</label><input type="text" id="fm-gv" placeholder="GV A01"></div>
+            <div class="field"><label for="fm-hp">Học phần</label><input type="text" id="fm-hp" placeholder="Cơ sở dữ liệu"></div>
+            <div class="field"><label for="fm-khoa">Khoa / Bộ môn</label><input type="text" id="fm-khoa" placeholder="CNTT"></div>
+            <div class="field"><label for="fm-hk">Học kỳ</label><input type="text" id="fm-hk" placeholder="HK1 2026-2027"></div>
+          </div>
+
+          <div class="card-header" style="margin-bottom:8px">
+            <span style="font-weight:700;font-size:13.5px">Danh sách câu hỏi</span>
+            <button type="button" class="btn btn-sm" id="btn-add-question">+ Thêm câu hỏi</button>
+          </div>
+          <div id="form-questions-builder"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Danh sách biểu mẫu đã tạo</h3>
+              <div class="muted">Gửi đường dẫn công khai <code>/form/&lt;mã&gt;</code> cho sinh viên, xuất CSV, nhập file vào Form hoặc bấm <b>Phân tích AI</b>.</div>
+            </div>
+          </div>
+          <input type="file" id="form-import-file" accept=".csv,.xlsx" class="sr-only">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Biểu mẫu</th>
+                  <th>Trạng thái</th>
+                  <th class="num">Phản hồi</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="forms-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- ==================== QUẢN TRỊ HỆ THỐNG (ADMIN) ==================== -->
       <section id="view-admin" class="view-section hidden">
         <div id="admin-err" class="err-box hidden" role="alert" style="margin-top:0;margin-bottom:14px"></div>
@@ -565,6 +631,38 @@
         <div class="card">
           <div class="card-header">
             <div>
+              <h3 class="card-title">Quản lý người dùng &amp; phân quyền (Role)</h3>
+              <div class="muted"><b>Quản trị</b> và <b>Giảng viên</b> được tạo &amp; quản lý Biểu mẫu khảo sát; tài khoản khác là <b>Người dùng thường</b>.</div>
+            </div>
+          </div>
+          <div class="btn-row" style="margin-bottom:12px">
+            <input type="text" id="adm-new-email" placeholder="Thêm hoặc cấp quyền trước cho email (vd: giangvien@gmail.com)" style="flex:1;min-width:220px;padding:7px 10px;border:1px solid var(--line);border-radius:7px">
+            <select id="adm-new-role" style="padding:7px 10px;border:1px solid var(--line);border-radius:7px">
+              <option value="giang_vien">Giảng viên</option>
+              <option value="admin">Quản trị (Admin)</option>
+              <option value="user">Người dùng thường</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-adm-add-role">Cấp quyền</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Email &amp; Tên</th>
+                  <th>Vai trò</th>
+                  <th class="num">Phiên phân tích</th>
+                  <th class="num">Biểu mẫu</th>
+                  <th>Đăng nhập gần nhất</th>
+                </tr>
+              </thead>
+              <tbody id="adm-users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
               <h3 class="card-title">Quản lý phiên phân tích &amp; dữ liệu lưu trữ</h3>
               <div class="muted">Dọn dẹp các phiên cũ hoặc tải/xóa tệp bản sửa nhãn.</div>
             </div>
@@ -613,8 +711,8 @@
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
 <script src="/static/vendor/chart.umd.min.js"></script>
-<script src="/static/js/api.js?v=20261224d"></script>
-<script src="/static/js/charts.js?v=20261224d"></script>
-<script src="/static/js/app.js?v=20261224d"></script>
+<script src="/static/js/api.js?v=20261224e"></script>
+<script src="/static/js/charts.js?v=20261224e"></script>
+<script src="/static/js/app.js?v=20261224e"></script>
 </body>
 </html>

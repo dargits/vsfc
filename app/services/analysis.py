@@ -22,6 +22,7 @@ import pandas as pd
 from app import preprocess as P
 from app.predictor import LABELS
 from app.services.config_store import get_runtime_config
+from app.services.db import delete_analysis_record, upsert_analysis_record
 from app.services.splitting import analyze_clauses_batch
 
 DEFAULT_RESULTS_DIR = Path(os.environ.get("RESULTS_DIR", "./outputs/analyses"))
@@ -424,9 +425,16 @@ class AnalysisStore:
             })
         return snap
 
-    def get_queue(self) -> list[dict]:
+    def get_queue(self, owner_email: str | None = None, include_all: bool = True) -> list[dict]:
         with self._lock:
-            return self._queue_snapshot_locked()
+            q = self._queue_snapshot_locked()
+            if include_all:
+                return q
+            want = (owner_email or "").strip().lower()
+            return [
+                item for item in q
+                if str(self._jobs.get(item["id"], {}).get("owner_email") or "").strip().lower() == want
+            ]
 
     def apply_runtime_config(self, cfg: dict) -> None:
         with self._lock:
@@ -448,6 +456,10 @@ class AnalysisStore:
         folder = self.results_dir / aid
         if folder.exists():
             shutil.rmtree(folder, ignore_errors=True)
+        try:
+            delete_analysis_record(aid)
+        except Exception:
+            pass
         return True, "Đã xóa phiên phân tích."
 
     def clear_completed_analyses(self) -> int:
@@ -462,17 +474,25 @@ class AnalysisStore:
             folder = self.results_dir / aid
             if folder.exists():
                 shutil.rmtree(folder, ignore_errors=True)
+            try:
+                delete_analysis_record(aid)
+            except Exception:
+                pass
         return len(to_remove)
 
-    def list_analyses(self) -> list[dict]:
+    def list_analyses(self, owner_email: str | None = None, include_all: bool = False) -> list[dict]:
         with self._lock:
             queue = self._queue_snapshot_locked()
             pos_by_id = {q["id"]: q["vi_tri_hang_doi"] for q in queue}
             items = list(self._jobs.values())
         items.reverse()
+        if not include_all:
+            want = (owner_email or "").strip().lower()
+            items = [m for m in items if str(m.get("owner_email") or "").strip().lower() == want]
         return [
             {
                 "id": m["id"],
+                "owner_email": str(m.get("owner_email") or ""),
                 "ten_tep": m.get("ten_tep", ""),
                 "trang_thai": m.get("trang_thai", "hoan_thanh"),
                 "tien_do": m.get("tien_do", 100.0),
@@ -484,6 +504,7 @@ class AnalysisStore:
                 "thoi_gian_tao": m.get("thoi_gian_tao", ""),
                 "thoi_gian_giay": m.get("thoi_gian_giay", 0.0),
                 "la_du_lieu_demo": bool(m.get("la_du_lieu_demo", False)),
+                "source_form_id": str(m.get("source_form_id") or ""),
             }
             for m in items
         ]
@@ -541,6 +562,8 @@ class AnalysisStore:
         predictor,
         is_demo: bool = False,
         split_multi: bool = True,
+        owner_email: str = "",
+        source_form_id: str = "",
     ) -> dict:
         aid = uuid.uuid4().hex[:12]
         y_col = column_map["y_kien"]
@@ -552,6 +575,8 @@ class AnalysisStore:
 
         meta = {
             "id": aid,
+            "owner_email": (owner_email or "").strip().lower(),
+            "source_form_id": str(source_form_id or ""),
             "ten_tep": filename,
             "trang_thai": "dang_cho",
             "tien_do": 0.0,
@@ -713,6 +738,10 @@ class AnalysisStore:
             (folder / "meta.json").write_text(
                 json.dumps(meta_snap, ensure_ascii=False, indent=2), encoding="utf-8"
             )
+            try:
+                upsert_analysis_record(meta_snap)
+            except Exception:
+                pass
             with self._lock:
                 self._cache[aid] = (out_df, clauses_all)
                 if aid in self._jobs:

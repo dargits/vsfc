@@ -17,6 +17,7 @@ import urllib.request
 from typing import Any
 
 from app.services.config_store import get_runtime_config
+from app.services.db import get_user_role
 
 SESSION_COOKIE = "vsfc_session"
 STATE_COOKIE = "vsfc_oauth_state"
@@ -74,8 +75,19 @@ def verify_token(token: str | None) -> dict[str, Any] | None:
 def is_admin_email(email: str | None) -> bool:
     if not email:
         return False
+    em = email.strip().lower()
+    if get_user_role(em) == "admin":
+        return True
     admins = get_runtime_config().get("admin_emails") or []
-    return email.strip().lower() in {a.lower() for a in admins}
+    return em in {a.lower() for a in admins}
+
+
+def get_effective_role(email: str | None) -> str:
+    if not email:
+        return "guest"
+    if is_admin_email(email):
+        return "admin"
+    return get_user_role(email)
 
 
 def build_google_auth_url(redirect_uri: str, state: str) -> str:

@@ -23,9 +23,11 @@ from .predictor import LABELS, Predictor
 from .api.admin import router as admin_router
 from .api.analyses import router as analyses_router
 from .api.auth import router as auth_router
+from .api.forms import router as forms_router
 from .api.predict import router as predict_router
 from .api.reports import router as reports_router
 from .api.review import router as review_router
+from .services.db import init_db
 
 MAX_CHARS = 1000          # câu dài hơn vẫn xử lý nhưng có cảnh báo (mô hình chỉ đọc tối đa 96 token)
 MAX_FILE_MB = float(os.environ.get("MAX_FILE_MB", 5))
@@ -49,6 +51,7 @@ def get_predictor():
 
 @asynccontextmanager
 async def lifespan(_app):
+    init_db()
     get_predictor()   # nạp mô hình một lần khi khởi động
     yield
 
@@ -61,6 +64,7 @@ app.include_router(reports_router)
 app.include_router(review_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(forms_router)
 
 
 def check_text(text: str):
@@ -91,6 +95,11 @@ def home():
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return FileResponse(STATIC / "favicon.svg", media_type="image/svg+xml")
+
+
+@app.get("/form/{slug}", include_in_schema=False)
+def public_form_page(slug: str):
+    return FileResponse(STATIC / "form.html")
 
 
 @app.get("/health")

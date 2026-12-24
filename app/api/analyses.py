@@ -7,9 +7,10 @@ from __future__ import annotations
 import os
 from typing import Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel
 
+from app.api.auth import get_current_user
 from app.services.analysis import AnalysisStore, build_units_df, compute_dashboard
 from app.services.config_store import get_runtime_config
 from app.services.gsheets import fetch_google_sheet_csv
@@ -40,9 +41,32 @@ def _check_upload_limits(raw: bytes, df_len: int) -> None:
 
 
 @router.get("")
-def list_analyses():
+def list_analyses(request: Request):
     store = get_store()
-    return {"danh_sach": store.list_analyses(), "hang_doi": store.get_queue()}
+    user = get_current_user(request)
+    owner = user["email"] if user else ""
+    return {
+        "danh_sach": store.list_analyses(owner_email=owner, include_all=False),
+        "hang_doi": store.get_queue(include_all=True),
+    }
+
+
+@router.delete("/{aid}")
+def delete_own_analysis(aid: str, request: Request):
+    """Cho phép chủ sở hữu (hoặc Admin) xóa một phiên phân tích khỏi lịch sử của mình."""
+    store = get_store()
+    st = store.get_status(aid)
+    if not st:
+        raise HTTPException(404, "Không tìm thấy phiên phân tích.")
+    user = get_current_user(request)
+    owner = str(st.get("owner_email") or "").strip().lower()
+    if owner:
+        if not user or (user["email"] != owner and not user["la_admin"]):
+            raise HTTPException(403, "Bạn không có quyền xóa phiên phân tích của tài khoản khác.")
+    ok, msg = store.delete_analysis(aid)
+    if not ok:
+        raise HTTPException(400, msg)
+    return {"trang_thai": "da_xoa", "id": aid}
 
 
 @router.post("/inspect")
@@ -69,6 +93,7 @@ async def inspect_file(file: UploadFile = File(...)):
 
 @router.post("")
 async def create_analysis(
+    request: Request,
     file: UploadFile = File(...),
     y_kien: str = Form(""),
     giang_vien: str = Form(""),
@@ -111,12 +136,14 @@ async def create_analysis(
         if cname and cname not in df.columns:
             raise HTTPException(400, f"Không tìm thấy cột '{cname}' cho trường '{role}'.")
 
+    user = get_current_user(request)
     job = get_store().start_job(
         df=df,
         filename=file.filename or "khao_sat",
         column_map=col_map,
         predictor=get_predictor(),
         is_demo=False,
+        owner_email=user["email"] if user else "",
     )
     return {
         "id": job["id"],
@@ -163,7 +190,7 @@ def inspect_gsheet(body: GSheetInspectIn):
 
 
 @router.post("/gsheet")
-def create_gsheet_analysis(body: GSheetAnalysisIn):
+def create_gsheet_analysis(body: GSheetAnalysisIn, request: Request):
     """F7 – Tải CSV từ Google Sheet công khai và khởi chạy tác vụ phân tích nền."""
     from app.main import get_predictor
 
@@ -192,12 +219,14 @@ def create_gsheet_analysis(body: GSheetAnalysisIn):
         if cname and cname not in df.columns:
             raise HTTPException(400, f"Không tìm thấy cột '{cname}' cho trường '{role}'.")
 
+    user = get_current_user(request)
     job = get_store().start_job(
         df=df,
         filename=fname,
         column_map=col_map,
         predictor=get_predictor(),
         is_demo=False,
+        owner_email=user["email"] if user else "",
     )
     return {
         "id": job["id"],
@@ -212,7 +241,7 @@ def create_gsheet_analysis(body: GSheetAnalysisIn):
 
 
 @router.post("/demo")
-def create_demo_analysis(n_rows: int = Query(default=1500, ge=20, le=3000)):
+def create_demo_analysis(request: Request, n_rows: int = Query(default=1500, ge=20, le=3000)):
     """F6 – Khởi chạy phân tích trên dữ liệu minh họa (seed cố định, đánh dấu rõ không phải khảo sát thật)."""
     from app.main import get_predictor
     from scripts.tao_du_lieu_demo import tao_du_lieu_demo
@@ -225,12 +254,14 @@ def create_demo_analysis(n_rows: int = Query(default=1500, ge=20, le=3000)):
         "khoa": "khoa",
         "hoc_ky": "hoc_ky",
     }
+    user = get_current_user(request)
     job = get_store().start_job(
         df=df,
         filename="du_lieu_minh_hoa.csv",
         column_map=col_map,
         predictor=get_predictor(),
         is_demo=True,
+        owner_email=user["email"] if user else "",
     )
     return {
         "id": job["id"],

@@ -48,7 +48,9 @@
     activeJobId: null,
     queue: [],
     history: [],
-    auth: { da_dang_nhap: false, la_admin: false, oauth_san_sang: false, user: null },
+    auth: { da_dang_nhap: false, role: "guest", la_admin: false, co_the_tao_form: false, oauth_san_sang: false, user: null },
+    builderQuestions: [],
+    importTargetFormId: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -114,6 +116,7 @@
     issues: "Vấn đề nổi bật & Điểm mạnh",
     reports: "Xuất báo cáo tổng hợp",
     review: "Hàng đợi duyệt & sửa nhãn",
+    forms: "Biểu mẫu khảo sát",
     admin: "Quản trị & Cấu hình hệ thống",
   };
 
@@ -141,6 +144,8 @@
       renderReportsView();
     } else if (view === "review") {
       refreshReviewQueue();
+    } else if (view === "forms") {
+      refreshFormsView();
     } else if (view === "admin") {
       refreshAdminView();
     }
@@ -195,14 +200,37 @@
             : item.trang_thai === "dang_cho"
             ? `Chờ lượt (#${item.vi_tri_hang_doi || 1})`
             : `Đang chạy (${FMT_DEC1.format(item.tien_do)}%)`;
-        return `<button class="history-item ${active}" data-aid="${esc(item.id)}" title="${esc(item.ten_tep)}">
-          <span class="h-name"><span class="status-dot ${dotCls}"></span>${esc(item.ten_tep)}</span>
-          <span class="h-meta">${st}</span>
-        </button>`;
+        const busy = item.trang_thai === "dang_xu_ly" || item.trang_thai === "dang_cho";
+        return `<div class="history-row">
+          <button class="history-item ${active}" data-aid="${esc(item.id)}" title="${esc(item.ten_tep)}">
+            <span class="h-name"><span class="status-dot ${dotCls}"></span>${esc(item.ten_tep)}</span>
+            <span class="h-meta">${st}</span>
+          </button>
+          ${busy ? "" : `<button type="button" class="history-del" data-del-aid="${esc(item.id)}" title="Xóa phiên này khỏi lịch sử" aria-label="Xóa phiên">×</button>`}
+        </div>`;
       })
       .join("");
     box.querySelectorAll(".history-item").forEach((btn) => {
       btn.addEventListener("click", () => selectAnalysis(btn.dataset.aid, true));
+    });
+    box.querySelectorAll(".history-del").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const aid = btn.dataset.delAid;
+        if (!confirm("Xóa phiên phân tích này khỏi lịch sử của bạn?")) return;
+        try {
+          await API.deleteOwnAnalysis(aid);
+          toast("Đã xóa phiên khỏi lịch sử", "ok");
+          if (state.analysisId === aid) {
+            state.analysisId = null;
+            state.dashboard = null;
+            refreshDashboard();
+          }
+          await loadHistory(false);
+        } catch (err) {
+          toast(err.message, "err");
+        }
+      });
     });
   }
 
@@ -1105,7 +1133,9 @@
   function renderAuthUI() {
     const box = $("auth-box");
     const adminNav = $("nav-admin-group");
+    const formsNav = $("nav-forms-group");
     if (adminNav) adminNav.classList.toggle("hidden", !state.auth.la_admin);
+    if (formsNav) formsNav.classList.toggle("hidden", !state.auth.co_the_tao_form);
     if (!box) return;
 
     if (state.auth.da_dang_nhap && state.auth.user) {
@@ -1114,20 +1144,188 @@
       const avatar = u.picture
         ? `<img class="user-avatar" src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">`
         : `<span class="user-avatar">${initial}</span>`;
-      const adminBadge = state.auth.la_admin ? `<span class="chip chip-acc">Admin</span>` : "";
+      const roleLabel =
+        u.role === "admin"
+          ? `<span class="chip chip-acc">Admin</span>`
+          : u.role === "giang_vien"
+          ? `<span class="chip chip-pos">Giảng viên</span>`
+          : `<span class="chip chip-neu">Người dùng</span>`;
       box.innerHTML = `
-        <span class="user-pill" title="${esc(u.email)}">${avatar}<span>${esc(u.name || u.email)}</span>${adminBadge}</span>
+        <span class="user-pill" title="${esc(u.email)}">${avatar}<span>${esc(u.name || u.email)}</span>${roleLabel}</span>
         <button type="button" class="btn btn-sm" id="btn-logout">Đăng xuất</button>
       `;
       $("btn-logout").addEventListener("click", async () => {
         await API.logout();
         toast("Đã đăng xuất tài khoản Google", "info");
         await loadAuth();
-        if (state.view === "admin") switchView("dashboard");
+        state.analysisId = null;
+        state.dashboard = null;
+        await loadHistory(true);
+        if (state.view === "admin" || state.view === "forms") switchView("dashboard");
       });
     } else {
       const gIcon = `<svg width="14" height="14" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.28 14.29a7.2 7.2 0 0 1 0-4.58V6.62H1.29a12 12 0 0 0 0 10.76l3.99-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.09C6.23 6.86 8.88 4.75 12 4.75z"/></svg>`;
       box.innerHTML = `<a href="/api/auth/google/login" class="btn btn-sm">${gIcon}<span>Đăng nhập Google</span></a>`;
+    }
+  }
+
+  /* ================== BIỂU MẪU KHẢO SÁT (GOOGLE FORM) ================== */
+  function renderQuestionBuilder() {
+    const box = $("form-questions-builder");
+    if (!box) return;
+    if (!state.builderQuestions.length) {
+      state.builderQuestions.push({ qtype: "paragraph", label: "Ý kiến đóng góp của bạn về học phần / giảng viên", required: true, options: [], is_feedback: true });
+    }
+    box.innerHTML = state.builderQuestions
+      .map((q, idx) => {
+        const needsOpts = q.qtype === "multiple_choice" || q.qtype === "checkboxes";
+        const optsVal = (q.options || []).join("\n");
+        return `<div class="q-builder-item" data-qidx="${idx}">
+          <div class="q-builder-top">
+            <div class="field">
+              <label>Câu hỏi #${idx + 1}</label>
+              <input type="text" class="qb-label" value="${esc(q.label)}" placeholder="Nhập nội dung câu hỏi…">
+            </div>
+            <div class="field">
+              <label>Loại câu hỏi</label>
+              <select class="qb-type">
+                <option value="paragraph" ${q.qtype === "paragraph" ? "selected" : ""}>Đoạn văn (Ý kiến)</option>
+                <option value="short_text" ${q.qtype === "short_text" ? "selected" : ""}>Trả lời ngắn</option>
+                <option value="multiple_choice" ${q.qtype === "multiple_choice" ? "selected" : ""}>Trắc nghiệm (1 chọn)</option>
+                <option value="checkboxes" ${q.qtype === "checkboxes" ? "selected" : ""}>Hộp kiểm (nhiều chọn)</option>
+                <option value="rating" ${q.qtype === "rating" ? "selected" : ""}>Đánh giá 1–5 sao</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger qb-del" ${state.builderQuestions.length <= 1 ? "disabled" : ""}>Xóa</button>
+          </div>
+          ${needsOpts ? `<div class="field" style="margin-bottom:8px"><label>Các lựa chọn (mỗi dòng 1 lựa chọn)</label><textarea class="qb-opts" rows="3" placeholder="Rất hài lòng&#10;Hài lòng&#10;Chưa hài lòng">${esc(optsVal)}</textarea></div>` : ""}
+          <div class="btn-row">
+            <label class="toggle-pill"><input type="checkbox" class="qb-req" ${q.required ? "checked" : ""}> Bắt buộc</label>
+            <label class="toggle-pill"><input type="checkbox" class="qb-fb" ${q.is_feedback ? "checked" : ""}> Dùng làm văn bản phân tích cảm xúc AI</label>
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    box.querySelectorAll(".q-builder-item").forEach((el) => {
+      const idx = Number(el.dataset.qidx);
+      el.querySelector(".qb-label").addEventListener("input", (e) => { state.builderQuestions[idx].label = e.target.value; });
+      el.querySelector(".qb-type").addEventListener("change", (e) => {
+        state.builderQuestions[idx].qtype = e.target.value;
+        state.builderQuestions[idx].is_feedback = e.target.value === "paragraph" || e.target.value === "short_text";
+        if ((e.target.value === "multiple_choice" || e.target.value === "checkboxes") && !state.builderQuestions[idx].options.length) {
+          state.builderQuestions[idx].options = ["Rất tốt", "Tốt", "Bình thường", "Cần cải thiện"];
+        }
+        renderQuestionBuilder();
+      });
+      const optsEl = el.querySelector(".qb-opts");
+      if (optsEl) {
+        optsEl.addEventListener("input", (e) => {
+          state.builderQuestions[idx].options = e.target.value.split("\n").map((x) => x.trim()).filter(Boolean);
+        });
+      }
+      el.querySelector(".qb-req").addEventListener("change", (e) => { state.builderQuestions[idx].required = e.target.checked; });
+      el.querySelector(".qb-fb").addEventListener("change", (e) => { state.builderQuestions[idx].is_feedback = e.target.checked; });
+      el.querySelector(".qb-del").addEventListener("click", () => {
+        state.builderQuestions.splice(idx, 1);
+        renderQuestionBuilder();
+      });
+    });
+  }
+
+  async function refreshFormsView() {
+    if (!state.auth.co_the_tao_form) {
+      switchView("dashboard");
+      toast("Chỉ tài khoản Quản trị hoặc Giảng viên mới được quản lý biểu mẫu.", "err");
+      return;
+    }
+    showErr("forms-err", "");
+    renderQuestionBuilder();
+    setLoading(true);
+    try {
+      const data = await API.listForms();
+      const list = data.danh_sach || [];
+      const tbody = $("forms-tbody");
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center;padding:20px">Chưa có biểu mẫu nào. Hãy tạo biểu mẫu mới ở phía trên.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list
+        .map((f) => {
+          const shareUrl = `${window.location.origin}/form/${f.slug}`;
+          const meta = [f.giang_vien, f.hoc_phan, f.khoa, f.hoc_ky].filter(Boolean).join(" · ");
+          const openChip = f.status === "dang_mo" ? `<span class="chip chip-pos">Đang mở</span>` : `<span class="chip chip-neu">Đã đóng</span>`;
+          return `<tr>
+            <td>
+              <div><b>${esc(f.title)}</b></div>
+              ${meta ? `<div class="muted" style="font-size:12px">${esc(meta)}</div>` : ""}
+              <div class="muted" style="font-size:11.5px;margin-top:2px">Link: <a href="/form/${esc(f.slug)}" target="_blank">${esc(shareUrl)}</a></div>
+            </td>
+            <td>${openChip}</td>
+            <td class="num"><b>${FMT_INT.format(f.so_phan_hoi)}</b></td>
+            <td>
+              <div class="btn-row">
+                <button type="button" class="btn btn-sm btn-soft fm-copy" data-url="${esc(shareUrl)}">Copy link</button>
+                <button type="button" class="btn btn-sm btn-primary fm-analyze" data-fid="${esc(f.id)}" ${f.so_phan_hoi ? "" : "disabled"}>Phân tích AI</button>
+                <a class="btn btn-sm" href="${API.formExportCsvUrl(f.id)}" download>Xuất CSV</a>
+                <button type="button" class="btn btn-sm fm-import" data-fid="${esc(f.id)}">Nhập file</button>
+                <button type="button" class="btn btn-sm fm-toggle" data-fid="${esc(f.id)}" data-st="${esc(f.status)}">${f.status === "dang_mo" ? "Đóng" : "Mở lại"}</button>
+                <button type="button" class="btn btn-sm btn-danger fm-del" data-fid="${esc(f.id)}">Xóa</button>
+              </div>
+            </td>
+          </tr>`;
+        })
+        .join("");
+
+      tbody.querySelectorAll(".fm-copy").forEach((b) => {
+        b.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(b.dataset.url);
+            toast("Đã sao chép đường dẫn biểu mẫu!", "ok");
+          } catch {
+            prompt("Sao chép đường dẫn biểu mẫu:", b.dataset.url);
+          }
+        });
+      });
+      tbody.querySelectorAll(".fm-toggle").forEach((b) => {
+        b.addEventListener("click", async () => {
+          const next = b.dataset.st === "dang_mo" ? "da_dong" : "dang_mo";
+          await API.updateForm(b.dataset.fid, { status: next });
+          toast(next === "dang_mo" ? "Đã mở lại biểu mẫu" : "Đã đóng biểu mẫu", "info");
+          await refreshFormsView();
+        });
+      });
+      tbody.querySelectorAll(".fm-del").forEach((b) => {
+        b.addEventListener("click", async () => {
+          if (!confirm("Xóa biểu mẫu này và toàn bộ phản hồi bên trong?")) return;
+          await API.deleteForm(b.dataset.fid);
+          toast("Đã xóa biểu mẫu", "ok");
+          await refreshFormsView();
+        });
+      });
+      tbody.querySelectorAll(".fm-import").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.importTargetFormId = b.dataset.fid;
+          $("form-import-file").value = "";
+          $("form-import-file").click();
+        });
+      });
+      tbody.querySelectorAll(".fm-analyze").forEach((b) => {
+        b.addEventListener("click", async () => {
+          try {
+            const job = await API.analyzeForm(b.dataset.fid);
+            notifyJobStarted(job);
+            switchView("upload");
+            startQueueMonitor(job.id);
+          } catch (e) {
+            showErr("forms-err", e.message);
+          }
+        });
+      });
+    } catch (e) {
+      showErr("forms-err", e.message);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -1160,6 +1358,40 @@
       $("cfg-low-conf").value = c.review_low_conf;
       $("cfg-strong-neg").value = c.review_strong_neg;
       $("cfg-admin-emails").value = (c.admin_emails || []).join(", ");
+
+      const uBody = $("adm-users-tbody");
+      if (uBody) {
+        const users = data.danh_sach_nguoi_dung || [];
+        uBody.innerHTML = users
+          .map((u) => {
+            const locked = u.email === "hwsmoew@gmail.com";
+            return `<tr>
+              <td><b>${esc(u.email)}</b><div class="muted" style="font-size:12px">${esc(u.name)}</div></td>
+              <td>
+                <select class="adm-role-sel" data-email="${esc(u.email)}" ${locked ? "disabled" : ""} style="padding:5px 8px;border:1px solid var(--line);border-radius:6px">
+                  <option value="admin" ${u.role === "admin" ? "selected" : ""}>Quản trị (Admin)</option>
+                  <option value="giang_vien" ${u.role === "giang_vien" ? "selected" : ""}>Giảng viên</option>
+                  <option value="user" ${u.role === "user" ? "selected" : ""}>Người dùng thường</option>
+                </select>
+              </td>
+              <td class="num">${FMT_INT.format(u.so_phien || 0)}</td>
+              <td class="num">${FMT_INT.format(u.so_form || 0)}</td>
+              <td class="muted">${formatDate(u.last_login_at)}</td>
+            </tr>`;
+          })
+          .join("");
+        uBody.querySelectorAll(".adm-role-sel").forEach((sel) => {
+          sel.addEventListener("change", async () => {
+            try {
+              await API.adminSetUserRole({ email: sel.dataset.email, role: sel.value });
+              toast(`Đã đổi vai trò của ${sel.dataset.email}`, "ok");
+              await refreshAdminView();
+            } catch (e) {
+              showErr("admin-err", e.message);
+            }
+          });
+        });
+      }
 
       const tbody = $("adm-sessions-tbody");
       const list = data.danh_sach_phien || [];
@@ -1399,6 +1631,79 @@
       }
     });
 
+    if ($("btn-adm-add-role")) {
+      $("btn-adm-add-role").addEventListener("click", async () => {
+        showErr("admin-err", "");
+        const email = ($("adm-new-email").value || "").trim();
+        const role = $("adm-new-role").value;
+        if (!email) { showErr("admin-err", "Vui lòng nhập email cần cấp quyền."); return; }
+        try {
+          await API.adminSetUserRole({ email, role });
+          $("adm-new-email").value = "";
+          toast(`Đã cấp quyền ${role} cho ${email}`, "ok");
+          await refreshAdminView();
+        } catch (e) {
+          showErr("admin-err", e.message);
+        }
+      });
+    }
+    if ($("btn-add-question")) {
+      $("btn-add-question").addEventListener("click", () => {
+        state.builderQuestions.push({ qtype: "paragraph", label: "", required: false, options: [], is_feedback: true });
+        renderQuestionBuilder();
+      });
+    }
+    if ($("btn-form-template")) {
+      $("btn-form-template").addEventListener("click", () => {
+        if (!$("fm-title").value.trim()) $("fm-title").value = "Khảo sát ý kiến sinh viên cuối học kỳ";
+        if (!$("fm-desc").value.trim()) $("fm-desc").value = "Vui lòng chia sẻ cảm nhận khách quan về giảng viên, nội dung học phần và cơ sở vật chất.";
+        state.builderQuestions = [
+          { qtype: "rating", label: "Mức độ hài lòng chung của bạn về học phần (1–5 sao)", required: true, options: [], is_feedback: false },
+          { qtype: "multiple_choice", label: "Phương pháp giảng dạy của giảng viên", required: true, options: ["Rất dễ hiểu", "Dễ hiểu", "Bình thường", "Cần cải thiện"], is_feedback: false },
+          { qtype: "paragraph", label: "Điều bạn hài lòng nhất về giảng viên hoặc học phần", required: false, options: [], is_feedback: true },
+          { qtype: "paragraph", label: "Góp ý về những điểm cần cải thiện (giảng dạy, đề thi, phòng học…)", required: true, options: [], is_feedback: true },
+        ];
+        renderQuestionBuilder();
+        toast("Đã chèn mẫu 4 câu hỏi khảo sát học phần", "info");
+      });
+    }
+    if ($("btn-create-form")) {
+      $("btn-create-form").addEventListener("click", async () => {
+        showErr("forms-err", "");
+        try {
+          await API.createForm({
+            title: $("fm-title").value,
+            description: $("fm-desc").value,
+            giang_vien: $("fm-gv").value,
+            hoc_phan: $("fm-hp").value,
+            khoa: $("fm-khoa").value,
+            hoc_ky: $("fm-hk").value,
+            questions: state.builderQuestions,
+          });
+          $("fm-title").value = "";
+          $("fm-desc").value = "";
+          state.builderQuestions = [];
+          toast("Đã tạo biểu mẫu khảo sát mới!", "ok");
+          await refreshFormsView();
+        } catch (e) {
+          showErr("forms-err", e.message);
+        }
+      });
+    }
+    if ($("form-import-file")) {
+      $("form-import-file").addEventListener("change", async (e) => {
+        const f = e.target.files[0];
+        if (!f || !state.importTargetFormId) return;
+        showErr("forms-err", "");
+        try {
+          const r = await API.importFormFile(state.importTargetFormId, f);
+          toast(`Đã nhập ${FMT_INT.format(r.so_phan_hoi_da_them)} phản hồi vào biểu mẫu!`, "ok");
+          await refreshFormsView();
+        } catch (err) {
+          showErr("forms-err", err.message);
+        }
+      });
+    }
     if ($("btn-save-admin-cfg")) {
       $("btn-save-admin-cfg").addEventListener("click", async () => {
         showErr("admin-err", "");

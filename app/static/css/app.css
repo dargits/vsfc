@@ -313,6 +313,47 @@ button, input, select, textarea { font: inherit; color: inherit; }
   margin-top: 2px;
   padding-left: 13px;
 }
+.history-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.history-row .history-item { flex: 1; min-width: 0; }
+.history-del {
+  flex-shrink: 0;
+  width: 24px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.45;
+  transition: opacity 0.14s, color 0.14s, background 0.14s;
+}
+.history-row:hover .history-del, .history-del:focus { opacity: 1; }
+.history-del:hover { color: var(--neg); background: var(--neg-soft); border-color: #f4c6c2; }
+
+/* Form Builder */
+.q-builder-item {
+  border: 1px solid var(--line);
+  border-left: 3.5px solid var(--acc);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--surface-alt);
+  margin-bottom: 10px;
+}
+.q-builder-top {
+  display: grid;
+  grid-template-columns: 1fr 180px auto;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 8px;
+}
+@media (max-width: 720px) {
+  .q-builder-top { grid-template-columns: 1fr; }
+}
 
 /* Main Content */
 .content-wrap {

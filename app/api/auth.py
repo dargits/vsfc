@@ -15,11 +15,12 @@ from app.services.auth import (
     STATE_TTL_SECONDS,
     build_google_auth_url,
     exchange_code_for_userinfo,
-    is_admin_email,
+    get_effective_role,
     oauth_configured,
     sign_token,
     verify_token,
 )
+from app.services.db import upsert_user_login
 
 router = APIRouter(prefix="/api/auth", tags=["Xác thực"])
 
@@ -43,20 +44,26 @@ def get_current_user(request: Request) -> dict | None:
     data = verify_token(tok)
     if not data or not data.get("email"):
         return None
+    role = get_effective_role(data["email"])
     return {
         "email": data["email"],
         "name": data.get("name") or data["email"],
         "picture": data.get("picture") or "",
-        "la_admin": is_admin_email(data["email"]),
+        "role": role,
+        "la_admin": role == "admin",
+        "co_the_tao_form": role in ("admin", "giang_vien"),
     }
 
 
 @router.get("/me")
 def auth_me(request: Request):
     user = get_current_user(request)
+    role = user["role"] if user else "guest"
     return {
         "da_dang_nhap": user is not None,
-        "la_admin": bool(user and user["la_admin"]),
+        "role": role,
+        "la_admin": role == "admin",
+        "co_the_tao_form": role in ("admin", "giang_vien"),
         "oauth_san_sang": oauth_configured(),
         "redirect_uri_goi_y": _resolve_redirect_uri(request),
         "user": user,
@@ -96,6 +103,7 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     try:
         redirect_uri = _resolve_redirect_uri(request)
         user = exchange_code_for_userinfo(code, redirect_uri)
+        upsert_user_login(user["email"], user["name"], user["picture"])
     except ValueError as e:
         return RedirectResponse(f"/?auth_err={urllib.parse.quote(str(e))}", status_code=302)
 

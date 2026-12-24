@@ -95,5 +95,34 @@ window.API = (function () {
       request(`/api/admin/analyses/${encodeURIComponent(id)}`, { method: "DELETE" }),
     adminClearAnalyses: () => request("/api/admin/analyses", { method: "DELETE" }),
     adminClearCorrections: () => request("/api/admin/corrections", { method: "DELETE" }),
+    adminSetUserRole: (payload) =>
+      request("/api/admin/users/role", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    deleteOwnAnalysis: (id) =>
+      request(`/api/analyses/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    listForms: () => request("/api/forms"),
+    createForm: (payload) =>
+      request("/api/forms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    updateForm: (id, payload) =>
+      request(`/api/forms/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    deleteForm: (id) => request(`/api/forms/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    formExportCsvUrl: (id) => `/api/forms/${encodeURIComponent(id)}/export.csv`,
+    importFormFile: (id, file) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      return request(`/api/forms/${encodeURIComponent(id)}/import`, { method: "POST", body: fd });
+    },
+    analyzeForm: (id) => request(`/api/forms/${encodeURIComponent(id)}/analyze`, { method: "POST" }),
   };
 })();
