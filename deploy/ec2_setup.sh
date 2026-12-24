@@ -29,7 +29,8 @@ fi
 
 echo "==> 4/4 Tải mã nguồn"
 if [ -d "$APP_DIR/.git" ]; then git -C "$APP_DIR" pull; else git clone "$REPO_URL" "$APP_DIR"; fi
-mkdir -p "$APP_DIR/models"
+mkdir -p "$APP_DIR/models" "$APP_DIR/outputs/analyses"
+chmod -R 775 "$APP_DIR/outputs"
 [ -f "$APP_DIR/.env" ] || cp "$APP_DIR/.env.example" "$APP_DIR/.env"
 
 cat <<MSG

@@ -11,6 +11,12 @@ window.AppCharts = (function () {
     new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v) + "%";
   const fmtInt = (v) => new Intl.NumberFormat("vi-VN").format(v);
 
+  if (typeof Chart !== "undefined") {
+    Chart.defaults.font.family = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+    Chart.defaults.font.size = 12;
+    Chart.defaults.color = "#475569";
+  }
+
   let topicChart = null;
   let trendChart = null;
 
@@ -28,6 +34,8 @@ window.AppCharts = (function () {
     const datasets = sentiments.map((cx) => ({
       label: cx,
       backgroundColor: COLORS[cx] || "#1f4e79",
+      borderRadius: 3,
+      barThickness: 22,
       data: topics.map((cd, idx) => {
         const count = (theoChuDe[cd] && theoChuDe[cd][cx]) || 0;
         return totals[idx] > 0 ? Number(((count / totals[idx]) * 100).toFixed(1)) : 0;
@@ -46,17 +54,25 @@ window.AppCharts = (function () {
           x: {
             stacked: true,
             max: 100,
+            grid: { color: "rgba(15, 23, 42, 0.06)" },
             ticks: { callback: (v) => v + "%" },
           },
-          y: { stacked: true },
+          y: {
+            stacked: true,
+            grid: { display: false },
+          },
         },
         plugins: {
-          legend: { position: "top" },
+          legend: {
+            position: "top",
+            labels: { usePointStyle: true, boxWidth: 8, padding: 14 },
+          },
           tooltip: {
+            padding: 10,
             callbacks: {
               label: (ctx) => {
                 const raw = ctx.dataset.rawCounts[ctx.dataIndex] || 0;
-                return `${ctx.dataset.label}: ${fmtPct(ctx.parsed.x)} (${fmtInt(raw)} ý kiến)`;
+                return ` ${ctx.dataset.label}: ${fmtPct(ctx.parsed.x)} (${fmtInt(raw)} ý kiến)`;
               },
             },
           },
@@ -77,8 +93,10 @@ window.AppCharts = (function () {
         data: trendData.map((d) => d.ti_le_tieu_cuc),
         borderColor: "#1f4e79",
         backgroundColor: "#1f4e79",
-        borderWidth: 3,
-        tension: 0.2,
+        borderWidth: 2.8,
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        tension: 0.25,
       },
     ];
     (topics || []).forEach((cd, idx) => {
@@ -94,9 +112,10 @@ window.AppCharts = (function () {
           data: vals,
           borderColor: color,
           backgroundColor: color,
-          borderWidth: 1.8,
+          borderWidth: 1.6,
           borderDash: [4, 3],
-          tension: 0.2,
+          pointRadius: 3,
+          tension: 0.25,
           spanGaps: true,
         });
       }
@@ -109,21 +128,27 @@ window.AppCharts = (function () {
         responsive: true,
         maintainAspectRatio: false,
         scales: {
+          x: { grid: { display: false } },
           y: {
             beginAtZero: true,
             suggestedMax: 100,
+            grid: { color: "rgba(15, 23, 42, 0.06)" },
             ticks: { callback: (v) => v + "%" },
             title: { display: true, text: "Tỉ lệ tiêu cực (%)" },
           },
         },
         plugins: {
-          legend: { position: "top" },
+          legend: {
+            position: "top",
+            labels: { usePointStyle: true, boxWidth: 8, padding: 12 },
+          },
           tooltip: {
+            padding: 10,
             callbacks: {
               label: (ctx) =>
                 ctx.parsed.y === null
-                  ? `${ctx.dataset.label}: không có dữ liệu`
-                  : `${ctx.dataset.label}: ${fmtPct(ctx.parsed.y)}`,
+                  ? ` ${ctx.dataset.label}: không có dữ liệu`
+                  : ` ${ctx.dataset.label}: ${fmtPct(ctx.parsed.y)}`,
             },
           },
         },

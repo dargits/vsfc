@@ -43,6 +43,7 @@
     rowsPage: { offset: 0, limit: 30, q: "", total: 0 },
     pendingFile: null,
     pendingGSheetUrl: "",
+    showAllAlerts: false,
     pollTimer: null,
     history: [],
   };
@@ -321,10 +322,12 @@
 
     const hasTrend = d.xu_huong_hoc_ky && d.xu_huong_hoc_ky.length >= 2;
     $("trend-card").classList.toggle("hidden", !hasTrend);
+    if ($("charts-grid")) $("charts-grid").classList.toggle("single-col", !hasTrend);
     if (hasTrend) {
       AppCharts.renderSemesterTrend("chart-trend", d.xu_huong_hoc_ky, d.nhan_chuan.chu_de);
     }
 
+    state.showAllAlerts = false;
     renderAlerts(d.canh_bao, d.nguong);
 
     const hasGv = d.xep_hang_giang_vien && d.xep_hang_giang_vien.length > 0;
@@ -344,17 +347,34 @@
 
   function renderAlerts(alerts, nguong) {
     const el = $("alerts-list");
+    const toggleBtn = $("btn-toggle-alerts");
     $("alerts-threshold").textContent = `Ngưỡng: ≥ ${FMT_DEC1.format(nguong.ti_le_tieu_cuc_canh_bao)}% tiêu cực hoặc tăng ≥ ${FMT_DEC1.format(nguong.muc_tang_diem_pt_canh_bao)} điểm % so với học kỳ trước (tối thiểu ${nguong.min_n} ý kiến).`;
     if (!alerts || !alerts.length) {
       el.innerHTML = `<div class="muted">Không có cảnh báo nào theo bộ lọc hiện tại.</div>`;
+      if (toggleBtn) toggleBtn.classList.add("hidden");
       return;
     }
-    el.innerHTML = alerts
+    const maxVisible = 4;
+    const shown = state.showAllAlerts ? alerts : alerts.slice(0, maxVisible);
+    if (toggleBtn) {
+      if (alerts.length > maxVisible) {
+        toggleBtn.classList.remove("hidden");
+        toggleBtn.textContent = state.showAllAlerts ? "Thu gọn" : `Xem tất cả (${alerts.length})`;
+      } else {
+        toggleBtn.classList.add("hidden");
+      }
+    }
+    el.innerHTML = shown
       .map((a) => {
-        const cls = a.loai_canh_bao === "tang_dot_bien" ? "alert-item spike" : "alert-item";
+        const isSpike = a.loai_canh_bao === "tang_dot_bien";
+        const cls = isSpike ? "alert-item spike" : "alert-item";
+        const tag = isSpike ? `<span class="chip chip-acc">Tăng mạnh</span>` : `<span class="chip chip-neg">${FMT_DEC1.format(a.ti_le_tieu_cuc)}% tiêu cực</span>`;
         return `<div class="${cls}">
-          <strong>[${esc(a.loai_doi_tuong)}] ${esc(a.ten)}</strong>
-          <div style="font-size:13px;margin-top:2px">${esc(a.ly_do)} · Căn cứ: <b>${FMT_INT.format(a.so_y_kien)}</b> ý kiến (${FMT_INT.format(a.so_tieu_cuc)} tiêu cực).</div>
+          <div class="alert-head">
+            <span class="alert-name">[${esc(a.loai_doi_tuong)}] ${esc(a.ten)}</span>
+            ${tag}
+          </div>
+          <div class="alert-desc">${esc(a.ly_do)} · Căn cứ: <b>${FMT_INT.format(a.so_y_kien)}</b> ý kiến.</div>
         </div>`;
       })
       .join("");
@@ -1113,6 +1133,15 @@
         renderIssues();
       });
     });
+    if ($("btn-issues-filter")) {
+      $("btn-issues-filter").addEventListener("click", () => switchView("dashboard"));
+    }
+    if ($("btn-toggle-alerts")) {
+      $("btn-toggle-alerts").addEventListener("click", () => {
+        state.showAllAlerts = !state.showAllAlerts;
+        if (state.dashboard) renderAlerts(state.dashboard.canh_bao, state.dashboard.nguong);
+      });
+    }
 
     $("modal-close").addEventListener("click", () => $("modal-backdrop").classList.add("hidden"));
     $("modal-backdrop").addEventListener("click", (e) => {
