@@ -68,7 +68,21 @@ Hệ thống được tổ chức theo hướng tách biệt rõ tầng giao di�
 
 ---
 
-## 3. Giới hạn và lưu ý
+## 3. Kết quả đo hiệu năng và bộ nhớ thực tế (CPU)
+
+Đo thực tế trên máy cục bộ: **CPU Intel64 Family 6 Model 186 Stepping 2 (16 luồng)** · **RAM 7,6 GB** · **Python 3.11.9 (chỉ chạy CPU, không GPU)** · `psutil` đo bộ nhớ tiến trình.
+
+| Cấu hình mô hình | 1 câu (TB / chậm nhất) | 1.000 câu (`do_thoi_gian.py`) | 1.500 dòng demo (tắt tách ý) | 1.500 dòng demo (bật tách ý) | Đỉnh RAM tiến trình (Peak) |
+|---|---|---|---|---|---|
+| **SVM + TF-IDF** (cả 2 bài toán) | 12 ms / 17 ms | 1,0 giây | — | 15,88 giây | ~250 MB |
+| **PhoBERT** (cả 2 bài toán) | **159 ms / 173 ms** | **29,7 giây** | **69,30 giây** | **80,01 giây** | **1.524,1 MB** |
+
+- Thời gian nạp 2 mô hình PhoBERT lúc khởi động: **20,48 giây** (RSS sau khi nạp: **1.471,4 MB**, Peak sau khi chạy 1.500 dòng: **1.524,1 MB**) — nằm gọn trong giới hạn 4 GB RAM của EC2 `t3.medium` (1 worker Uvicorn).
+- Cả PhoBERT và SVM đều đạt chỉ tiêu hiệu năng (`≤ 3 giây/câu` và `≤ 5 phút/1.000 câu`); bật tách câu nhiều ý trên 1.500 dòng với PhoBERT chỉ tốn thêm khoảng **10,7 giây** nhờ gom các vế tách được và dự đoán theo lô (`batch_size=48`).
+
+---
+
+## 4. Giới hạn và lưu ý
 
 1. **Giới hạn ngữ cảnh mô hình**: PhoBERT chỉ đọc tối đa 96 token; các câu rất dài được cảnh báo trên giao diện và giải thích occlusion chỉ xét tối đa 40 từ đầu.
 2. **Tách câu dựa trên quy tắc**: Quy tắc tách liên từ xử lý tốt các mẫu tương phản phổ biến nhưng không thay thế phân tích cú pháp sâu trong trường hợp câu viết thiếu dấu câu hoặc teencode phức tạp.

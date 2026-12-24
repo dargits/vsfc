@@ -31,6 +31,13 @@ Chi tiết thuật toán và giới hạn: xem [docs/CHUC_NANG.md](docs/CHUC_NAN
 
 Chi tiết thực nghiệm, bài toán chủ đề và phân tích lỗi: xem báo cáo đồ án và các notebook.
 
+## Hiệu năng thực tế trên CPU (16 luồng, 7,6 GB RAM)
+
+| Mô hình (cả 2 bài toán) | 1 câu (TB / max) | 1.000 câu (`do_thoi_gian.py`) | 1.500 dòng demo (tắt / bật tách ý) | Đỉnh RAM tiến trình |
+|---|---|---|---|---|
+| SVM + TF-IDF | 12 ms / 17 ms | 1,0 s | — / 15,88 s | ~250 MB |
+| PhoBERT | 159 ms / 173 ms | 29,7 s | 69,30 s / 80,01 s | 1.524,1 MB |
+
 ## Cấu trúc thư mục
 
 ```

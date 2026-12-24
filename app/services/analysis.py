@@ -449,6 +449,7 @@ class AnalysisStore:
         column_map: dict[str, str],
         predictor,
         is_demo: bool = False,
+        split_multi: bool = True,
     ) -> dict:
         aid = uuid.uuid4().hex[:12]
         y_col = column_map["y_kien"]
@@ -479,7 +480,9 @@ class AnalysisStore:
             self._jobs[aid] = meta
             self._enforce_limit_locked()
 
-        self._executor.submit(self._run_job, aid, df.copy(), texts, valid_mask, column_map, predictor)
+        self._executor.submit(
+            self._run_job, aid, df.copy(), texts, valid_mask, column_map, predictor, split_multi
+        )
         return dict(meta)
 
     def _update_job(self, aid: str, **fields: Any) -> None:
@@ -495,6 +498,7 @@ class AnalysisStore:
         valid_mask: list[bool],
         column_map: dict[str, str],
         predictor,
+        split_multi: bool = True,
     ) -> None:
         t0 = time.perf_counter()
         self._update_job(aid, trang_thai="dang_xu_ly", tien_do=0.0)
@@ -539,10 +543,13 @@ class AnalysisStore:
                 batch_texts = [texts[i] for i in batch_idx]
                 batch_segs = [P.preprocess(t) for t in batch_texts]
                 preds = predictor.predict_segmented(batch_texts, batch_segs, batch_size=self.batch_size)
-                splits = analyze_clauses_batch(
-                    batch_texts,
-                    lambda sents: predictor.predict(sents, batch_size=self.batch_size),
-                )
+                if split_multi:
+                    splits = analyze_clauses_batch(
+                        batch_texts,
+                        lambda sents: predictor.predict(sents, batch_size=self.batch_size),
+                    )
+                else:
+                    splits = [{"nhieu_y": False, "cac_y": []} for _ in batch_texts]
 
                 for row_i, pred, sp in zip(batch_idx, preds, splits):
                     rec = records[row_i]
