@@ -11,6 +11,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 
 from app.services.analysis import AnalysisStore, build_units_df, compute_dashboard
 from app.services.io_files import ALL_ROLES, guess_columns, read_tabular_bytes
+from app.services.issues import mine_issues_and_strengths
 
 router = APIRouter(prefix="/api/analyses", tags=["Phân tích khảo sát"])
 
@@ -231,3 +232,37 @@ def get_analysis_rows(
         })
 
     return {"tong": total, "offset": offset, "limit": limit, "dong": items}
+
+
+@router.get("/{aid}/issues")
+def get_analysis_issues(
+    aid: str,
+    khoa: Optional[str] = Query(default=""),
+    hoc_ky: Optional[str] = Query(default=""),
+    giang_vien: Optional[str] = Query(default=""),
+    hoc_phan: Optional[str] = Query(default=""),
+    chu_de: Optional[str] = Query(default=""),
+    cam_xuc: Optional[str] = Query(default=""),
+    che_do: str = Query(default="cau", pattern="^(cau|y)$"),
+    min_count: int = Query(default=3, ge=1, le=50),
+    top_k: int = Query(default=5, ge=1, le=20),
+):
+    """F2 – Trích top vấn đề nổi bật (tiêu cực) và điểm mạnh (tích cực) theo bộ lọc dashboard."""
+    data = get_store().get_data(aid)
+    if not data:
+        raise HTTPException(404, "Không tìm thấy phiên phân tích.")
+    meta, rows_df, clauses = data
+    if meta["trang_thai"] != "hoan_thanh":
+        raise HTTPException(409, "Phiên phân tích chưa hoàn thành.")
+
+    filters = {
+        "khoa": khoa or "",
+        "hoc_ky": hoc_ky or "",
+        "giang_vien": giang_vien or "",
+        "hoc_phan": hoc_phan or "",
+        "chu_de": chu_de or "",
+        "cam_xuc": cam_xuc or "",
+        "che_do": che_do,
+    }
+    units = build_units_df(rows_df, clauses, filters=filters)
+    return mine_issues_and_strengths(units, min_count=min_count, top_k=top_k)
