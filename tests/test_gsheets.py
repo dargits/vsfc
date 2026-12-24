@@ -20,11 +20,52 @@ def test_chuyen_link_gsheets_hop_le():
     assert sid1 == "1AbCdEfGhIjKlMnOpQrStUvWxYz123456"
     assert exp1 == "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz123456/export?format=csv&gid=987654"
 
-    # Không có gid -> mặc định gid=0
+    # Không có gid -> không ép gid=0 để tránh HTTP 400 khi tab đầu không có gid=0
     url2 = "https://docs.google.com/spreadsheets/d/abc_123-XYZ/edit?usp=sharing"
     exp2, sid2 = to_gsheets_export_url(url2)
     assert sid2 == "abc_123-XYZ"
-    assert exp2.endswith("/export?format=csv&gid=0")
+    assert exp2.endswith("/export?format=csv")
+
+    # Dạng đa tài khoản /u/0/d/<ID>
+    url3 = "https://docs.google.com/spreadsheets/u/0/d/abc_123-XYZ/edit?rtpof=true&sd=true"
+    exp3, sid3 = to_gsheets_export_url(url3)
+    assert sid3 == "abc_123-XYZ"
+    assert exp3.endswith("/export?format=csv")
+
+    # Dạng xuất bản lên web /d/e/2PACX-.../pubhtml
+    url4 = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTestPubId/pubhtml"
+    exp4, sid4 = to_gsheets_export_url(url4)
+    assert sid4 == "2PACX-1vTestPubId"
+    assert exp4.endswith("/pub?output=csv")
+
+
+def test_fallback_xlsx_khi_csv_loi_400(monkeypatch):
+    import urllib.error
+
+    class FakeXlsxResp:
+        headers = {"Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+
+        def geturl(self):
+            return "https://docs.google.com/spreadsheets/d/1AbCdEfGhIj/export?format=xlsx"
+
+        def read(self, _n=-1):
+            return b"PK\x03\x04fake-xlsx-bytes"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=15.0):
+        if "format=xlsx" in req.full_url:
+            return FakeXlsxResp()
+        raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {}, None)
+
+    monkeypatch.setattr(gsheets.urllib.request, "urlopen", fake_urlopen)
+    raw, fname = gsheets.fetch_google_sheet_csv("https://docs.google.com/spreadsheets/d/1AbCdEfGhIj/edit")
+    assert raw.startswith(b"PK\x03\x04")
+    assert fname.endswith(".xlsx")
 
 
 def test_link_gsheets_khong_hop_le():

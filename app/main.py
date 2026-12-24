@@ -84,6 +84,11 @@ def home():
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(STATIC / "favicon.svg", media_type="image/svg+xml")
+
+
 @app.get("/health")
 def health():
     return {"trang_thai": "sẵn sàng", "mo_hinh": get_predictor().info()}

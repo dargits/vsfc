@@ -188,6 +188,19 @@
   }
 
   async function selectAnalysis(id, goDashboard) {
+    const item = state.history.find((h) => h.id === id);
+    if (item && (item.trang_thai === "dang_xu_ly" || item.trang_thai === "dang_cho")) {
+      state.analysisId = id;
+      renderHistory();
+      switchView("upload");
+      startPolling(id);
+      toast("Phiên này đang được phân tích, vui lòng chờ hoàn tất…", "info");
+      return;
+    }
+    if (item && item.trang_thai === "loi") {
+      toast("Phiên phân tích này đã gặp lỗi trước đó.", "err");
+      return;
+    }
     state.analysisId = id;
     state.filters = {
       khoa: "", hoc_ky: "", giang_vien: "", hoc_phan: "",
@@ -716,8 +729,16 @@
     }
   }
 
+  function setUploadBusy(busy) {
+    if ($("btn-start-analysis")) $("btn-start-analysis").disabled = busy;
+    if ($("btn-demo-data")) $("btn-demo-data").disabled = busy;
+    if ($("btn-inspect-gsheet")) $("btn-inspect-gsheet").disabled = busy;
+  }
+
   function startPolling(aid) {
     if (state.pollTimer) clearInterval(state.pollTimer);
+    setUploadBusy(true);
+    $("mapping-card").classList.add("hidden");
     $("progress-card").classList.remove("hidden");
     $("progress-fill").style.width = "2%";
     $("progress-text").textContent = "Đang khởi tạo tác vụ phân tích…";
@@ -731,6 +752,7 @@
         if (st.trang_thai === "hoan_thanh") {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
+          setUploadBusy(false);
           $("progress-card").classList.add("hidden");
           toast(`Hoàn tất phân tích ${FMT_INT.format(st.so_dong_hop_le)} ý kiến!`, "ok");
           await loadHistory(false);
@@ -738,18 +760,21 @@
         } else if (st.trang_thai === "loi") {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
+          setUploadBusy(false);
           $("progress-card").classList.add("hidden");
           showErr("upload-err", st.loi || "Phân tích thất bại.");
           toast("Phân tích thất bại", "err");
+          await loadHistory(false);
         }
       } catch (e) {
         clearInterval(state.pollTimer);
         state.pollTimer = null;
+        setUploadBusy(false);
         showErr("upload-err", e.message);
       }
     };
     poll();
-    state.pollTimer = setInterval(poll, 600);
+    state.pollTimer = setInterval(poll, 700);
   }
 
   async function startFileAnalysis() {
@@ -765,32 +790,30 @@
       khoa: $("map-khoa").value,
       hoc_ky: $("map-hoc-ky").value,
     };
-    const btn = $("btn-start-analysis");
-    btn.disabled = true;
+    setUploadBusy(true);
     try {
       const job = state.pendingGSheetUrl
         ? await API.createGSheetAnalysis(state.pendingGSheetUrl, colMap)
         : await API.createAnalysis(state.pendingFile, colMap);
+      await loadHistory(false);
       startPolling(job.id);
     } catch (e) {
+      setUploadBusy(false);
       showErr("upload-err", e.message);
-    } finally {
-      btn.disabled = false;
     }
   }
 
   async function startDemoAnalysis() {
     showErr("upload-err", "");
-    const btn = $("btn-demo-data");
-    if (btn) btn.disabled = true;
+    setUploadBusy(true);
     try {
       const job = await API.startDemo();
+      await loadHistory(false);
       switchView("upload");
       startPolling(job.id);
     } catch (e) {
+      setUploadBusy(false);
       showErr("upload-err", e.message);
-    } finally {
-      if (btn) btn.disabled = false;
     }
   }
 
