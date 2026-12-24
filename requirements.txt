@@ -1,0 +1,12 @@
+# Thư viện chạy ứng dụng web
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+pandas>=2.0
+scikit-learn>=1.3
+joblib>=1.3
+underthesea>=6.8
+transformers>=4.40
+# PyTorch: máy không có GPU nên cài bản CPU cho nhẹ (Dockerfile và CI đã làm sẵn):
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.1

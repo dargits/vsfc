@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Mô hình (~1 GB, không đưa lên git – xem models/README.md)
+models/*
+!models/README.md
+!models/.gitkeep
+
+# Dữ liệu: chỉ giữ tập tự soạn và hướng dẫn
+data/*
+!data/README.md
+!data/tu_soan_100_chot.csv
+
+# Kết quả chạy, tệp nén, nhật ký, cấu hình riêng
+outputs/
+*.zip
+*.log
+cai_mo_hinh_log.txt
+.env
+.DS_Store
+Thumbs.db

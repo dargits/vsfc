@@ -1,0 +1,101 @@
+﻿id,cau_phan_hoi,cam_xuc_nguoi_1 (0=tiêu cực | 1=trung tính | 2=tích cực),chu_de_nguoi_1 (0=giảng viên | 1=chương trình ĐT | 2=cơ sở vật chất | 3=khác),cam_xuc_nguoi_2 (0=tiêu cực | 1=trung tính | 2=tích cực),chu_de_nguoi_2 (0=giảng viên | 1=chương trình ĐT | 2=cơ sở vật chất | 3=khác),ghi_chu,cam_xuc_chot (0=tiêu cực | 1=trung tính | 2=tích cực),chu_de_chot (0=giảng viên | 1=chương trình ĐT | 2=cơ sở vật chất | 3=khác)
+1,"thầy dạy cuốn ghê, nghe không buồn ngủ luôn",2,0,2,0,,2,0
+2,cô giảng hay nhưng nói nhanh quá em ghi không kịp,1,0,1,0,,1,0
+3,thầy hay đi muộn 15 phút mà về sớm,0,0,0,0,,0,0
+4,"cô nhiệt tình, rep tin nhắn hỏi bài lúc 11h đêm luôn",2,0,2,0,,2,0
+5,"slide của thầy sơ sài, toàn chữ, đọc chán",0,0,0,0,,0,0
+6,thầy chấm điểm hơi gắt nhưng công bằng,1,0,1,0,,1,0
+7,cô hay lấy ví dụ thực tế nên dễ hiểu bài,2,0,2,0,,2,0
+8,"thầy toàn đọc slide, không giảng thêm gì",0,0,0,0,,0,0
+9,"gv dễ thương, hay hỏi thăm sv",2,0,2,0,,2,0
+10,thầy giải đáp thắc mắc rất tận tình sau giờ học,2,0,2,0,,2,0
+11,"cô hơi khó tính, hỏi bài là bị mắng",0,0,0,0,,0,0
+12,thầy cho bài tập về nhà nhiều mà không chữa,0,0,0,0,,0,0
+13,"cô dạy chill, không khí lớp thoải mái",1,0,2,0,Hai người lệch nhãn cảm xúc - đề xuất chốt,2,0
+14,"thầy giao deadline dí liên tục, áp lực ghê",0,0,0,0,,0,0
+15,cô chia sẻ kinh nghiệm đi làm rất bổ ích,2,0,2,0,,2,0
+16,"thầy dạy online qua teams mà mic rè, nghe không rõ",0,0,0,0,,0,0
+17,"cô tuần này nghỉ, lớp học bù vào thứ 7",1,0,1,0,,1,0
+18,thầy chuyển lịch thi sang tuần sau,1,0,1,0,,1,0
+19,cô điểm danh bằng app mỗi buổi,1,0,1,0,,1,0
+20,"thầy giảng lan man, ra khỏi lớp không đọng lại gì",0,0,0,0,,0,0
+21,"cô quan tâm sv, nhắc nhở bạn nào nghỉ nhiều",2,0,2,0,,2,0
+22,thầy ko trả lời mail sv,1,0,0,0,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,0
+23,"cô chấm bài nhanh, có nhận xét chi tiết từng bài",2,0,2,0,,2,0
+24,"thầy hay so sánh lớp mình với lớp khác, nghe hơi tổn thương",1,0,0,0,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,0
+25,cô truyền cảm hứng cho em theo ngành này,2,0,2,0,,2,0
+26,"thầy cho đề cương ôn tập sát với đề thi, tuyệt vời",2,0,2,0,,2,0
+27,"cô dạy cũng được, bình thường",1,0,1,0,,1,0
+28,thầy yêu cầu nộp bài qua google classroom,1,0,1,0,,1,0
+29,"gv dạy lý thuyết nhiều quá, ít cho thực hành",0,0,0,0,,0,0
+30,"cô giảng chậm, kỹ, phù hợp với bạn mất gốc",2,0,2,0,,2,0
+31,thầy mới về trường nên chưa quen lớp lắm,1,0,1,0,,1,0
+32,"cô cho điểm cộng khi phát biểu, lớp sôi nổi hẳn",2,0,2,0,,2,0
+33,"thầy bắt mở cam suốt buổi học online, khá phiền",1,0,0,0,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,0
+34,"cô dạy hay nhưng hay cho nghỉ sớm, thiếu kiến thức",0,0,0,0,,0,0
+35,thầy dạy thay cô 2 buổi đầu,1,0,1,0,,1,0
+36,"cô hướng dẫn đồ án rất kỹ, gỡ rối cho nhóm em nhiều lần",2,0,2,0,,2,0
+37,"thầy xử lý gian lận nghiêm, ai cũng phục",2,0,2,0,,2,0
+38,"cô nói giọng nhỏ, bàn cuối nghe không thấy",1,0,0,0,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,0
+39,"thầy đỉnh, cảm ơn thầy cả kỳ",2,0,2,0,,2,0
+40,cô lên lớp chỉ bật video youtube rồi ngồi điện thoại,0,0,0,0,,0,0
+41,cô dạy không nhiệt tình lắm,1,0,0,0,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,0
+42,"thầy không phải dạy dở, chỉ là hơi khô khan",1,0,1,0,,1,0
+43,"chương trình học cập nhật công nghệ mới, có cả AI",2,1,2,1,,2,1
+44,"môn này kiến thức bị outdated, toàn công nghệ chục năm trước",1,1,0,1,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,1
+45,"lịch học dồn hết vào cuối kỳ, học không kịp thở",1,1,0,1,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,1
+46,môn học khoai thật sự nhưng học xong thấy lên trình,2,1,2,1,,2,1
+47,số tín chỉ của môn này là 3,1,1,1,1,,1,1
+48,đề thi quá dài so với 60 phút làm bài,0,1,0,1,,0,1
+49,"nên tăng giờ thực hành, giảm giờ lý thuyết",1,1,1,1,,1,1
+50,"giáo trình viết khó hiểu, nhiều lỗi chính tả",0,1,0,1,,0,1
+51,môn này học kỳ sau mới mở lại,1,1,1,1,,1,1
+52,chương trình có môn kỹ năng mềm rất hữu ích,2,1,2,1,,2,1
+53,cách tính điểm quá trình không rõ ràng,0,1,0,1,,0,1
+54,"học phần này trùng nội dung với môn trước, phí thời gian",0,1,0,1,,0,1
+55,"được đi thực tập ở doanh nghiệp, học được nhiều thứ",2,1,2,1,,2,1
+56,"bài tập lớn vừa sức, nhóm em làm khá vui",2,1,2,1,,2,1
+57,"đăng ký học phần web lag, giành mãi không được lớp",0,1,0,1,,0,1
+58,môn này có học online xen kẽ,1,1,1,1,,1,1
+59,khối lượng kiến thức quá nặng so với 2 tín chỉ,0,1,0,1,,0,1
+60,"lộ trình học hợp lý, học từ cơ bản đến nâng cao",2,1,2,1,,2,1
+61,"đề thi ra ngoài phần đã học, cả lớp choáng",0,1,0,1,,0,1
+62,"môn tự chọn ít quá, không có nhiều lựa chọn",1,1,0,1,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,1
+63,"chương trình chú trọng ngoại ngữ, em thấy ổn",1,1,1,1,,1,1
+64,thi cuối kỳ hình thức trắc nghiệm trên máy,1,1,1,1,,1,1
+65,"tài liệu tham khảo toàn tiếng anh, đọc hơi đuối",1,1,0,1,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,1
+66,"phòng học nóng như lò, quạt thì hỏng",0,2,0,2,,0,2
+67,"wifi trường lag kinh khủng, vào không nổi trang web",0,2,0,2,,0,2
+68,"máy chiếu mờ, ngồi cuối không thấy chữ",0,2,0,2,,0,2
+69,"thư viện mới sửa xịn xò, ngồi học rất thích",2,2,2,2,,2,2
+70,"phòng máy nhiều máy hỏng, 2 bạn chung 1 máy",0,2,0,2,,0,2
+71,"nhà vệ sinh tầng 3 bẩn, không có giấy",0,2,0,2,,0,2
+72,"phòng lab có máy cấu hình mạnh, chạy code mượt",2,2,2,2,,2,2
+73,"bàn ghế cũ kỹ, ngồi lâu đau lưng",0,2,0,2,,0,2
+74,"căng tin đồ ăn ngon, giá sinh viên",2,2,2,2,,2,2
+75,"bãi gửi xe chật, sáng nào cũng chen nhau",0,2,0,2,,0,2
+76,"điều hòa phòng học mới lắp, mát lắm",2,2,2,2,,2,2
+77,"ổ cắm trong phòng ít, không đủ sạc laptop",1,2,0,2,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,2
+78,"phòng học có bảng thông minh, học rất hiện đại",2,2,2,2,,2,2
+79,"thang máy hay hỏng, phải leo bộ 6 tầng",0,2,0,2,,0,2
+80,phòng học ở tầng 2 nhà A,1,2,1,2,,1,2
+81,"sân trường nhiều cây xanh, không gian thoáng",2,2,2,2,,2,2
+82,"loa trong phòng rè, thầy nói phải hét lên",0,2,0,2,,0,2
+83,ký túc xá mất nước liên tục,0,2,0,2,,0,2
+84,"khu tự học mở cửa đến 10h tối, rất tiện",2,2,2,2,,2,2
+85,"phòng thực hành thiếu thiết bị, phải học chay",0,2,0,2,,0,2
+86,"cổng thông tin sinh viên hay lỗi, không xem được điểm",0,2,0,2,,0,2
+87,"phòng đào tạo trả lời thắc mắc nhanh, nhiệt tình",2,3,2,3,,2,3
+88,"thủ tục xin giấy xác nhận rườm rà, đi lại mấy lần",0,3,0,3,,0,3
+89,học phí tăng mà chất lượng vẫn vậy,0,3,0,3,,0,3
+90,câu lạc bộ của khoa hoạt động sôi nổi,2,3,2,3,,2,3
+91,lịch thi được thông báo trên fanpage của trường,2,3,1,3,Hai người lệch nhãn cảm xúc - đề xuất chốt,1,3
+92,nhà trường tổ chức hội thảo việc làm rất bổ ích,2,3,2,3,,2,3
+93,lớp em có 45 bạn,1,3,1,3,,1,3
+94,không có ý kiến gì thêm,1,3,1,3,,1,3
+95,em thấy mọi thứ đều ổn,1,3,1,3,,1,3
+96,khảo sát này dài quá,1,3,0,3,Hai người lệch nhãn cảm xúc - đề xuất chốt,0,3
+97,mong trường có thêm học bổng cho sinh viên khó khăn,1,3,1,3,,1,3
+98,"bạn bè trong lớp hòa đồng, hay giúp nhau học",2,3,2,3,,2,3
+99,em đi học bằng xe buýt,1,3,1,3,,1,3
+100,nhóm em có 5 người làm chung đồ án,1,3,1,3,,1,3

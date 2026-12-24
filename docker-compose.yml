@@ -1,0 +1,26 @@
+services:
+  app:
+    build: .
+    image: phan-tich-phan-hoi:latest
+    restart: unless-stopped
+    environment:
+      MODELS_DIR: /srv/models
+      MODEL_CAM_XUC: ${MODEL_CAM_XUC:-}
+      MODEL_CHU_DE: ${MODEL_CHU_DE:-}
+      MAX_FILE_MB: ${MAX_FILE_MB:-5}
+      MAX_ROWS: ${MAX_ROWS:-5000}
+    volumes:
+      - ./models:/srv/models:ro
+    expose:
+      - "8000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
