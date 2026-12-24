@@ -1,0 +1,77 @@
+# Mô tả chức năng, thuật toán và giới hạn hệ thống
+
+Tài liệu này mô tả chi tiết các chức năng nâng cấp (F1–F6) của ứng dụng **Phân tích phản hồi sinh viên**, nhằm phục vụ trực tiếp cho cán bộ phụ trách khảo sát của trường đại học và làm cơ sở viết báo cáo đồ án tốt nghiệp.
+
+---
+
+## 1. Tổng quan kiến trúc nâng cấp
+
+Hệ thống được tổ chức theo hướng tách biệt rõ tầng giao diện (HTML/CSS/JS thuần, Chart.js vendored không dùng CDN), tầng API (FastAPI) và tầng xử lý lõi (`app/services/`, thuần Python, không phụ thuộc FastAPI để dễ kiểm thử độc lập):
+
+- **Tiền xử lý dùng chung**: Mọi chức năng mới đều gọi trực tiếp quy trình 7 bước trong `app/preprocess.py` (chuẩn hóa Unicode NFC, dấu thanh, thay token ẩn danh `tên_riêng`, rút gọn ký tự lặp, mở rộng viết tắt, bỏ ký tự đặc biệt, tách từ `underthesea`).
+- **Tương thích ngược**: Các endpoint cũ (`/predict`, `/predict-file`, `/download/{id}`, `/health`) được giữ nguyên hành vi.
+- **An toàn luồng trên CPU (1 worker Uvicorn)**: Mọi lời gọi mô hình trong `Predictor` được bảo vệ bằng `threading.Lock`, đảm bảo các yêu cầu tương tác (`/api/predict`) và tác vụ nền (`ThreadPoolExecutor` 1 luồng) không gọi mô hình đồng thời gây tranh chấp bộ nhớ trên máy chủ EC2 `t3.medium` (4 GB RAM).
+- **Lưu trữ nhẹ**: Kết quả từng phiên phân tích lưu dưới dạng tệp văn bản chuẩn (`meta.json`, `rows.csv` UTF-8, `clauses.json`) trong `RESULTS_DIR` (mặc định `./outputs/analyses/<id>/`), không dùng `parquet`/`pyarrow` để giữ ảnh Docker gọn nhẹ.
+
+---
+
+## 2. Chi tiết từng chức năng và thuật toán
+
+### F1. Phân tích tệp khảo sát có thông tin bổ sung & Dashboard
+- **Đọc tệp và ghép cột (`app/services/io_files.py`)**:
+  - Hỗ trợ cả `.csv` (tự thử các bảng mã `utf-8-sig`, `cp1258`, `cp1252`) và `.xlsx` (`openpyxl`).
+  - Tự động đoán cột bằng cách chuẩn hóa tiêu đề (bỏ dấu tiếng Việt, chuyển chữ thường, gom ký tự đặc biệt thành `_`) rồi so khớp với bộ từ đồng nghĩa cho 5 vai trò: `y_kien` (bắt buộc), `giang_vien`, `hoc_phan`, `khoa`, `hoc_ky`. Nếu không khớp tiêu đề cho cột phản hồi, hệ thống chọn cột có độ dài văn bản trung bình lớn nhất. Người dùng kiểm tra và chỉnh lại trước khi chạy.
+- **Tác vụ nền (`app/services/analysis.py`)**:
+  - `POST /api/analyses` trả `id` ngay lập tức và đưa công việc vào `ThreadPoolExecutor(max_workers=1)` (không chạy CPU-bound trong event loop của FastAPI).
+  - Dự đoán theo lô (`BATCH_SIZE`, mặc định 48 câu/lô), cập nhật tiến độ sau từng lô để `GET /api/analyses/{id}/status` trả `%` và số dòng đã xử lý theo thời gian thực.
+  - Tự động giữ tối đa `MAX_ANALYSES` (mặc định 20) phiên gần nhất trên đĩa và trong bộ nhớ; đọc lại được sau khi khởi động lại container.
+- **Dashboard, xếp hạng và cảnh báo**:
+  - Bộ lọc đa chiều (`khoa`, `hoc_ky`, `giang_vien`, `hoc_phan`, `chu_de`, `cam_xuc`) và chế độ đếm (`theo câu` / `theo ý`) áp dụng đồng bộ cho KPI, biểu đồ cột chồng theo chủ đề, biểu đồ xu hướng học kỳ, bảng xếp hạng, cảnh báo và trích vấn đề nổi bật.
+  - **Ngưỡng tin cậy mẫu `MIN_N`** (mặc định 10): giảng viên hoặc học phần có ít hơn `MIN_N` ý kiến không đưa vào xếp hạng và hiển thị `"Chưa đủ dữ liệu (< 10 ý kiến)"` nhằm tránh sai lệch thống kê do cỡ mẫu nhỏ.
+  - **Cảnh báo**: tự động liệt kê giảng viên/học phần có đủ `MIN_N` ý kiến và thỏa một trong hai điều kiện:
+    1. Tỉ lệ tiêu cực $\ge$ `ALERT_NEG_PCT` (mặc định 40%).
+    2. Tỉ lệ tiêu cực tăng $\ge$ `ALERT_DELTA_PP` (mặc định 15 điểm phần trăm) so với học kỳ ngay trước đó (cả hai học kỳ đều có $\ge$ `MIN_N` ý kiến).
+
+### F2. Trích vấn đề nổi bật và điểm mạnh (`app/services/issues.py`)
+- **Trích cụm từ**: Trên cột `sau_tien_xu_ly` (`text_seg`), trích tập unigram và bigram theo cấp độ câu (mỗi câu tính tối đa 1 lần cho mỗi cụm), loại bỏ từ dừng tiếng Việt (`app/resources/stopwords_vi.txt`), ký hiệu `tên_riêng`, ký tự đơn và số thuần túy; yêu cầu xuất hiện tối thiểu 3 câu.
+- **Chấm điểm bằng Log-odds có làm trơn (Dirichlet prior, chuẩn hóa z-score)**:
+  Với mỗi chủ đề $t$ và cảm xúc đích $s \in \{\text{Tiêu cực}, \text{Tích cực}\}$, gọi $I$ là tập câu thuộc $(t, s)$ và $J$ là phần còn lại của tập dữ liệu đang lọc. Với mỗi cụm từ $w$, đặt prior $\alpha_w = 1 + 0{,}05 \cdot c_{\text{tổng}}(w)$ và $\alpha_0 = |V| + 0{,}05 \cdot N_{\text{tổng}}$:
+  $$\delta_w = \ln\frac{y_{I,w} + \alpha_w}{n_I + \alpha_0 - y_{I,w} - \alpha_w} - \ln\frac{y_{J,w} + \alpha_w}{n_J + \alpha_0 - y_{J,w} - \alpha_w}$$
+  $$\sigma_w^2 = \frac{1}{y_{I,w} + \alpha_w} + \frac{1}{y_{J,w} + \alpha_w}, \qquad z_w = \frac{\delta_w}{\sqrt{\sigma_w^2}}$$
+  Cách tính này giúp ưu tiên các cụm từ vừa **đặc trưng** cho nhóm $(t, s)$ vừa có **tần suất đủ lớn**, tránh tình trạng từ hiếm bị thổi phồng điểm số.
+- **Gộp cụm trùng lặp**: Khi một cụm là tập con từ của cụm khác (ví dụ `máy_chiếu` và `máy_chiếu mờ`) và tập câu chứa chúng trùng nhau $\ge 60\%$ trên tập nhỏ hơn, hệ thống gộp lại (ưu tiên cụm bigram nếu nó phủ $\ge 65\%$ tập câu của unigram).
+- **Đầu ra**: Top 5 vấn đề nổi bật (Tiêu cực) và Top 5 điểm mạnh (Tích cực) cho mỗi chủ đề, kèm số lượt nhắc, % trên số câu cùng cảm xúc của chủ đề, và tối đa 3 câu tiêu biểu có xác suất cao nhất.
+
+### F3. Tách câu nhiều ý (`app/services/splitting.py`)
+- **Quy tắc tách thuần ngôn ngữ**:
+  1. Tách theo dấu chấm phẩy `;` (mỗi vế tối thiểu 2 từ).
+  2. Tách theo liên từ tương phản (`nhưng mà`, `tuy nhiên`, `nhưng`, `song`, `tuy ... nhưng`, `còn` có kiểm tra ngữ cảnh để không tách nhầm các phó từ như `không còn`, `vẫn còn`, `còn lại`), mỗi vế tối thiểu 2 từ.
+  3. Tách theo dấu phẩy `,` **chỉ khi cả hai vế đều có ít nhất 3 từ**.
+  4. Không tách câu quá ngắn (ví dụ `"ok"`, `"cô dạy không nhiệt tình lắm"`).
+- **Đánh dấu nhiều ý**: Dự đoán cảm xúc và chủ đề cho từng vế. Chỉ đánh dấu câu là `"nhiều ý"` khi có từ 2 vế trở lên **và** các vế khác nhau về cảm xúc hoặc chủ đề.
+
+### F4. Giải thích dự đoán bằng Occlusion (`app/services/explain.py`)
+- **Thuật toán**: Trên danh sách từ đã tách $W = [w_1, \dots, w_k]$ (giới hạn tối đa 40 từ đầu; nếu dài hơn thì cắt và trả cảnh báo), lần lượt tạo $k$ biến thể bằng cách bỏ từng từ $w_i$ rồi dự đoán toàn bộ trong **một lô duy nhất**:
+  $$\text{mức\_độ}(w_i) = P_{\text{gốc}}(\hat{y}) - P_{\text{bỏ } w_i}(\hat{y})$$
+  - Giá trị dương: bỏ từ $w_i$ làm giảm xác suất lớp dự đoán $\hat{y}$ $\Rightarrow$ từ $w_i$ đẩy dự đoán về nhãn $\hat{y}$.
+  - Giá trị âm: từ $w_i$ có xu hướng chống lại nhãn $\hat{y}$.
+- **Hiệu năng**: Hoạt động đồng nhất trên cả PhoBERT và SVM + TF-IDF; chỉ tính theo yêu cầu cho từng câu (`/api/predict` hoặc nút **"Giải thích"** từng dòng trên bảng), không chạy hàng loạt cho cả tệp để tránh quá tải CPU.
+
+### F5. Xuất báo cáo Word và CSV (`app/services/report_docx.py`)
+- `GET /api/analyses/{id}/report.docx`: Sinh báo cáo `.docx` bằng `python-docx`, thống nhất font **Times New Roman**, chèn biểu đồ PNG vẽ bằng `matplotlib` (backend `Agg`, đồng bộ bảng màu giao diện: Tiêu cực `#c0392b`, Trung tính `#7f8c8d`, Tích cực `#2e8b57`), đầy đủ 6 mục theo bộ lọc đang áp dụng.
+- `GET /api/analyses/{id}/export.csv`: Xuất CSV mã hóa UTF-8 có BOM (`utf-8-sig`) để mở trực tiếp trên Excel không lỗi phông tiếng Việt, kèm nhãn, độ tin cậy và cờ `Nhiều ý`.
+
+### F6. Dữ liệu minh họa cho buổi bảo vệ (`scripts/tao_du_lieu_demo.py`)
+- Sinh 1.500 dòng với seed cố định (`2025`), ưu tiên lấy câu từ `data/test_clean.csv` nếu có, nếu không dùng `data/tu_soan_100_chot.csv` kèm biến đổi nhẹ.
+- Cố ý tạo các tín hiệu rõ ràng (học phần Mạng máy tính / GV A04 tăng mạnh tỉ lệ tiêu cực ở HK1 2025-2026; GV A01 được khen nhiều; GV A10 chỉ có 6 ý kiến dưới ngưỡng `MIN_N`; ~12% câu nhiều ý).
+- Luôn ghi rõ `"Dữ liệu minh họa – không phải khảo sát thật"` trong tệp dữ liệu, trên banner giao diện và trong tiêu đề báo cáo Word.
+
+---
+
+## 3. Giới hạn và lưu ý
+
+1. **Giới hạn ngữ cảnh mô hình**: PhoBERT chỉ đọc tối đa 96 token; các câu rất dài được cảnh báo trên giao diện và giải thích occlusion chỉ xét tối đa 40 từ đầu.
+2. **Tách câu dựa trên quy tắc**: Quy tắc tách liên từ xử lý tốt các mẫu tương phản phổ biến nhưng không thay thế phân tích cú pháp sâu trong trường hợp câu viết thiếu dấu câu hoặc teencode phức tạp.
+3. **Log-odds phụ thuộc ngữ liệu hiện tại**: Khi người dùng lọc phạm vi quá hẹp (chỉ còn vài câu hoặc chỉ còn 1 nhãn cảm xúc/chủ đề duy nhất), độ phân biệt thống kê giảm và hệ thống tự động chuyển sang xếp hạng theo tần suất.
+4. **Độ tin cậy SVM**: `LinearSVC` không sinh xác suất hậu nghiệm trực tiếp; giá trị độ tin cậy là ước lượng bằng softmax của điểm quyết định.
+5. **Kết quả mang tính tham khảo**: Cán bộ khảo sát nên đối chiếu các câu trích tiêu biểu và phản hồi gốc trước khi đưa ra kết luận hành chính.

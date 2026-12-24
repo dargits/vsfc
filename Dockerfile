@@ -4,6 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     MODELS_DIR=/srv/models \
+    RESULTS_DIR=/srv/outputs/analyses \
+    MPLCONFIGDIR=/tmp/matplotlib \
     OMP_NUM_THREADS=2
 
 WORKDIR /srv
@@ -13,8 +15,11 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY app ./app
-COPY scripts/do_thoi_gian.py ./scripts/
-RUN useradd --create-home appuser && mkdir -p /srv/models && chown -R appuser /srv
+COPY scripts/do_thoi_gian.py scripts/tao_du_lieu_demo.py ./scripts/
+COPY data/tu_soan_100_chot.csv ./data/
+RUN useradd --create-home appuser \
+    && mkdir -p /srv/models /srv/outputs/analyses /tmp/matplotlib \
+    && chown -R appuser /srv /tmp/matplotlib
 USER appuser
 
 EXPOSE 8000

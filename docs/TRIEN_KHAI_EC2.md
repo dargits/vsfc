@@ -84,6 +84,19 @@ docker compose logs -f app       # thấy "Đã nạp mô hình: {...}" là xong
 
 Mở trình duyệt: **http://<IP-công-khai>**.
 
+### Biến môi trường và lưu trữ dữ liệu (`./outputs`)
+
+`docker-compose.yml` gắn thêm volume `./outputs:/srv/outputs` để kết quả các lần phân tích không bị mất khi khởi động lại container. Các biến môi trường có thể cấu hình trong `.env`:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `RESULTS_DIR` | `/srv/outputs/analyses` (local: `./outputs/analyses`) | Thư mục lưu kết quả phân tích (CSV + JSON) |
+| `MAX_ANALYSES` | `20` | Số phiên phân tích gần nhất được giữ lại trên đĩa |
+| `MIN_N` | `10` | Số ý kiến tối thiểu để xếp hạng giảng viên/học phần và phát cảnh báo |
+| `ALERT_NEG_PCT` | `40` | Ngưỡng % tiêu cực để cảnh báo |
+| `ALERT_DELTA_PP` | `15` | Ngưỡng tăng điểm % tiêu cực so với học kỳ trước để cảnh báo |
+| `MAX_FILE_MB` / `MAX_ROWS` | `5` / `5000` | Giới hạn kích thước và số dòng mỗi tệp khảo sát |
+
 ## 7. Vận hành
 
 | Việc | Lệnh |

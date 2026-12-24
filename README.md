@@ -8,7 +8,18 @@ Hệ thống phân loại mỗi câu phản hồi của sinh viên theo hai nhã
 - **Cảm xúc**: tiêu cực · trung tính · tích cực
 - **Chủ đề**: giảng viên · chương trình đào tạo · cơ sở vật chất · khác
 
-So sánh ba hướng tiếp cận trên bộ dữ liệu UIT-VSFC (16.175 câu): **SVM + TF-IDF**, **BiLSTM** và **PhoBERT**, kèm **ứng dụng web** (FastAPI) cho phép phân tích một câu hoặc cả tệp khảo sát CSV.
+So sánh ba hướng tiếp cận trên bộ dữ liệu UIT-VSFC (16.175 câu): **SVM + TF-IDF**, **BiLSTM** và **PhoBERT**, kèm **ứng dụng web** (FastAPI) hoàn chỉnh từ tệp khảo sát CSV/Excel đến báo cáo tổng hợp gửi khoa, giảng viên.
+
+## Chức năng ứng dụng web
+
+- **Phân tích tệp khảo sát CSV / Excel (.xlsx) & Dashboard**: tự đoán ghép cột (`giảng viên`, `học phần`, `khoa/bộ môn`, `học kỳ`), xử lý nền theo lô có thanh tiến độ, lưu kết quả trên đĩa (`RESULTS_DIR`), lọc đa chiều, biểu đồ cột chồng theo chủ đề, xu hướng theo học kỳ, bảng xếp hạng có ngưỡng `MIN_N` và danh sách cảnh báo.
+- **Vấn đề nổi bật & Điểm mạnh**: trích cụm từ đặc trưng theo từng chủ đề bằng log-odds có làm trơn, gộp cụm trùng lặp, kèm 3 câu trích tiêu biểu.
+- **Tách câu nhiều ý**: tách câu tương phản (`nhưng`, `tuy nhiên`, `;`, dấu `,` khi hai vế ≥ 3 từ), phân loại từng vế, cho phép đếm **theo câu** hoặc **theo ý**.
+- **Giải thích dự đoán (Occlusion)**: tô màu mức độ ảnh hưởng từng từ đã tách cho cả PhoBERT và SVM, hỗ trợ từng câu và từng dòng trong bảng kết quả.
+- **Xuất báo cáo Word (.docx) & CSV (UTF-8 BOM)**: báo cáo font Times New Roman gồm 6 mục kèm biểu đồ `matplotlib` đồng bộ bảng màu.
+- **Dữ liệu minh họa**: `scripts/tao_du_lieu_demo.py` sinh 1.500 dòng có xu hướng rõ ràng (seed cố định) và nút dùng thử ngay trên giao diện.
+
+Chi tiết thuật toán và giới hạn: xem [docs/CHUC_NANG.md](docs/CHUC_NANG.md).
 
 ## Kết quả chính (tập test UIT-VSFC, bài toán cảm xúc)
 
@@ -24,21 +35,27 @@ Chi tiết thực nghiệm, bài toán chủ đề và phân tích lỗi: xem b�
 
 ```
 ├── app/                    # Ứng dụng web
-│   ├── main.py             #   Web API: /predict, /predict-file, /download/{id}, /health
-│   ├── predictor.py        #   nạp mô hình (PhoBERT hoặc SVM) và dự đoán
+│   ├── main.py             #   FastAPI: giữ nguyên endpoint cũ + gắn router /api/*
+│   ├── predictor.py        #   nạp mô hình (PhoBERT hoặc SVM), khóa luồng và dự đoán theo lô
 │   ├── preprocess.py       #   tiền xử lý 7 bước – dùng chung cho huấn luyện và ứng dụng
-│   └── static/index.html   #   giao diện
+│   ├── api/                #   router: predict.py, analyses.py, reports.py
+│   ├── services/           #   xử lý lõi thuần Python: splitting, explain, io_files, analysis, issues, report_docx
+│   ├── resources/          #   stopwords_vi.txt (từ dừng tiếng Việt cho F2)
+│   └── static/             #   index.html, css/app.css, js/*.js, vendor/chart.umd.min.js
 ├── notebooks/              # 01→08: khảo sát dữ liệu, tiền xử lý, SVM, BiLSTM, PhoBERT,
 │                           #        tinh chỉnh, đánh giá tập tự soạn, đóng gói mô hình (Google Colab)
-├── tests/                  # 17 ca kiểm thử API (tự tạo mô hình nhỏ nếu chưa có mô hình thật)
+├── tests/                  # Kiểm thử API và từng chức năng F1–F6
 ├── scripts/
 │   ├── do_thoi_gian.py     #   đo thời gian xử lý (chỉ tiêu ≤ 3 s/câu, ≤ 5 phút/1.000 câu)
+│   ├── tao_du_lieu_demo.py #   sinh 1.500 dòng dữ liệu minh họa cho buổi bảo vệ
 │   ├── tai_mo_hinh.sh      #   giải nén models_ung_dung.zip vào models/ (Linux/EC2)
 │   └── windows/            #   chay_ung_dung.bat, cai_mo_hinh.bat/.ps1 cho Windows
 ├── models/                 # mô hình đã huấn luyện – KHÔNG đưa lên git (xem models/README.md)
 ├── data/                   # tập 100 câu tự soạn; UIT-VSFC tải bằng notebook 01
 ├── deploy/                 # nginx.conf, ec2_setup.sh
-├── docs/TRIEN_KHAI_EC2.md  # hướng dẫn triển khai lên AWS EC2
+├── docs/
+│   ├── CHUC_NANG.md        #   mô tả chức năng, thuật toán và giới hạn (phục vụ báo cáo đồ án)
+│   └── TRIEN_KHAI_EC2.md   #   hướng dẫn triển khai lên AWS EC2
 ├── Dockerfile, docker-compose.yml, .env.example
 └── .github/workflows/ci.yml  # GitHub Actions: chạy kiểm thử + build Docker mỗi lần push
 ```

@@ -5,12 +5,18 @@ services:
     restart: unless-stopped
     environment:
       MODELS_DIR: /srv/models
+      RESULTS_DIR: /srv/outputs/analyses
       MODEL_CAM_XUC: ${MODEL_CAM_XUC:-}
       MODEL_CHU_DE: ${MODEL_CHU_DE:-}
       MAX_FILE_MB: ${MAX_FILE_MB:-5}
       MAX_ROWS: ${MAX_ROWS:-5000}
+      MIN_N: ${MIN_N:-10}
+      MAX_ANALYSES: ${MAX_ANALYSES:-20}
+      ALERT_NEG_PCT: ${ALERT_NEG_PCT:-40}
+      ALERT_DELTA_PP: ${ALERT_DELTA_PP:-15}
     volumes:
       - ./models:/srv/models:ro
+      - ./outputs:/srv/outputs
     expose:
       - "8000"
 
