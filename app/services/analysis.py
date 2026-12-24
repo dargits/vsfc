@@ -1,0 +1,622 @@
+"""
+F1 – Quản lý tác vụ phân tích nền, lưu trữ đĩa (CSV + JSON), lọc đa chiều,
+thống kê dashboard, xếp hạng theo ngưỡng MIN_N, xu hướng học kỳ và cảnh báo.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import threading
+import time
+import uuid
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from app import preprocess as P
+from app.predictor import LABELS
+from app.services.splitting import analyze_clauses_batch
+
+DEFAULT_RESULTS_DIR = Path(os.environ.get("RESULTS_DIR", "./outputs/analyses"))
+DEFAULT_MAX_ANALYSES = int(os.environ.get("MAX_ANALYSES", 20))
+DEFAULT_MIN_N = int(os.environ.get("MIN_N", 10))
+DEFAULT_ALERT_NEG_PCT = float(os.environ.get("ALERT_NEG_PCT", 40.0))
+DEFAULT_ALERT_DELTA_PP = float(os.environ.get("ALERT_DELTA_PP", 15.0))
+DEFAULT_BATCH_SIZE = int(os.environ.get("BATCH_SIZE", 48))
+
+_VALID_TEXT_RE = re.compile(r"[0-9A-Za-zÀ-ỹđĐ]")
+NEG_LABEL = LABELS["cam_xuc"][0]   # "Tiêu cực"
+NEU_LABEL = LABELS["cam_xuc"][1]   # "Trung tính"
+POS_LABEL = LABELS["cam_xuc"][2]   # "Tích cực"
+
+ROW_COLUMNS = [
+    "row_id",
+    "y_kien",
+    "sau_tien_xu_ly",
+    "giang_vien",
+    "hoc_phan",
+    "khoa",
+    "hoc_ky",
+    "hop_le",
+    "cam_xuc",
+    "cam_xuc_do_tin_cay",
+    "cam_xuc_tieu_cuc",
+    "cam_xuc_trung_tinh",
+    "cam_xuc_tich_cuc",
+    "chu_de",
+    "chu_de_do_tin_cay",
+    "nhieu_y",
+]
+
+
+def _natural_sort_key(value: str) -> list[Any]:
+    return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", str(value or ""))]
+
+
+def _round_pct(num: int, den: int) -> float:
+    return round((num / den) * 100.0, 1) if den > 0 else 0.0
+
+
+def build_units_df(
+    rows_df: pd.DataFrame,
+    clauses: list[dict],
+    filters: dict[str, str] | None = None,
+) -> pd.DataFrame:
+    """
+    Lọc dữ liệu hợp lệ theo bộ lọc (`khoa`, `hoc_ky`, `giang_vien`, `hoc_phan`, `chu_de`, `cam_xuc`)
+    và chế độ đếm (`che_do`: `'cau'` mặc định hoặc `'y'`).
+    Hàm thuần, không sửa `rows_df`.
+    """
+    f = filters or {}
+    che_do = f.get("che_do") or "cau"
+    if rows_df.empty:
+        return rows_df.copy()
+
+    valid = rows_df[rows_df["hop_le"].astype(str).str.lower().isin(("true", "1", "yes"))].copy()
+    for col in ("khoa", "hoc_ky", "giang_vien", "hoc_phan"):
+        val = (f.get(col) or "").strip()
+        if val:
+            valid = valid[valid[col].astype(str) == val]
+
+    if che_do == "y" and not valid.empty:
+        clauses_by_row: dict[int, list[dict]] = {}
+        for cl in clauses:
+            rid = int(cl["row_id"])
+            clauses_by_row.setdefault(rid, []).append(cl)
+
+        expanded: list[dict] = []
+        for rec in valid.to_dict("records"):
+            rid = int(rec["row_id"])
+            is_multi = str(rec.get("nhieu_y", "")).lower() in ("true", "1", "yes")
+            if is_multi and rid in clauses_by_row:
+                for cl in clauses_by_row[rid]:
+                    expanded.append({
+                        "row_id": rid,
+                        "y_kien": cl["van_ban"],
+                        "sau_tien_xu_ly": cl.get("sau_tien_xu_ly", ""),
+                        "giang_vien": rec.get("giang_vien", ""),
+                        "hoc_phan": rec.get("hoc_phan", ""),
+                        "khoa": rec.get("khoa", ""),
+                        "hoc_ky": rec.get("hoc_ky", ""),
+                        "hop_le": True,
+                        "cam_xuc": cl["cam_xuc"],
+                        "cam_xuc_do_tin_cay": float(cl.get("cam_xuc_do_tin_cay", rec.get("cam_xuc_do_tin_cay", 0.0))),
+                        "cam_xuc_tieu_cuc": float(cl.get("cam_xuc_tieu_cuc", rec.get("cam_xuc_tieu_cuc", 0.0))),
+                        "cam_xuc_trung_tinh": float(cl.get("cam_xuc_trung_tinh", rec.get("cam_xuc_trung_tinh", 0.0))),
+                        "cam_xuc_tich_cuc": float(cl.get("cam_xuc_tich_cuc", rec.get("cam_xuc_tich_cuc", 0.0))),
+                        "chu_de": cl["chu_de"],
+                        "chu_de_do_tin_cay": float(cl.get("chu_de_do_tin_cay", rec.get("chu_de_do_tin_cay", 0.0))),
+                        "nhieu_y": True,
+                    })
+            else:
+                expanded.append(rec)
+        units = pd.DataFrame(expanded) if expanded else valid.iloc[0:0].copy()
+    else:
+        units = valid
+
+    for col in ("chu_de", "cam_xuc"):
+        val = (f.get(col) or "").strip()
+        if val and not units.empty:
+            units = units[units[col].astype(str) == val]
+
+    return units
+
+
+def compute_rankings(units: pd.DataFrame, col: str, min_n: int) -> list[dict]:
+    """Tính bảng xếp hạng cho một chiều (`giang_vien` hoặc `hoc_phan`) với ngưỡng `min_n`."""
+    if units.empty or col not in units.columns:
+        return []
+    sub = units[units[col].astype(str).str.strip() != ""]
+    if sub.empty:
+        return []
+
+    rows: list[dict] = []
+    for name, grp in sub.groupby(col, sort=False):
+        n = int(len(grp))
+        n_pos = int((grp["cam_xuc"] == POS_LABEL).sum())
+        n_neg = int((grp["cam_xuc"] == NEG_LABEL).sum())
+        n_neu = int((grp["cam_xuc"] == NEU_LABEL).sum())
+        du = n >= min_n
+        rows.append({
+            "ten": str(name),
+            "so_y_kien": n,
+            "so_tich_cuc": n_pos,
+            "so_trung_tinh": n_neu,
+            "so_tieu_cuc": n_neg,
+            "ti_le_tich_cuc": _round_pct(n_pos, n) if du else None,
+            "ti_le_tieu_cuc": _round_pct(n_neg, n) if du else None,
+            "ti_le_tich_cuc_thuc": _round_pct(n_pos, n),
+            "ti_le_tieu_cuc_thuc": _round_pct(n_neg, n),
+            "du_du_lieu": du,
+            "ghi_chu": "" if du else f"Chưa đủ dữ liệu (< {min_n} ý kiến)",
+        })
+
+    rows.sort(key=lambda r: (not r["du_du_lieu"], -(r["ti_le_tieu_cuc_thuc"]), -r["so_y_kien"], r["ten"]))
+    return rows
+
+
+def compute_semester_trend(units: pd.DataFrame) -> list[dict]:
+    """Tính tỉ lệ tiêu cực theo học kỳ (tổng và theo từng chủ đề)."""
+    if units.empty or "hoc_ky" not in units.columns:
+        return []
+    sub = units[units["hoc_ky"].astype(str).str.strip() != ""]
+    if sub.empty:
+        return []
+
+    semesters = sorted(sub["hoc_ky"].astype(str).unique().tolist(), key=_natural_sort_key)
+    trend: list[dict] = []
+    for sem in semesters:
+        g = sub[sub["hoc_ky"].astype(str) == sem]
+        n = int(len(g))
+        n_neg = int((g["cam_xuc"] == NEG_LABEL).sum())
+        by_topic: dict[str, float | None] = {}
+        for cd in LABELS["chu_de"]:
+            gt = g[g["chu_de"] == cd]
+            if len(gt) > 0:
+                by_topic[cd] = _round_pct(int((gt["cam_xuc"] == NEG_LABEL).sum()), int(len(gt)))
+            else:
+                by_topic[cd] = None
+        trend.append({
+            "hoc_ky": sem,
+            "so_y_kien": n,
+            "so_tieu_cuc": n_neg,
+            "ti_le_tieu_cuc": _round_pct(n_neg, n),
+            "theo_chu_de": by_topic,
+        })
+    return trend
+
+
+def compute_alerts(
+    units: pd.DataFrame,
+    min_n: int,
+    alert_neg_pct: float,
+    alert_delta_pp: float,
+) -> list[dict]:
+    """
+    Phát hiện cảnh báo cho giảng viên và học phần:
+    - Tỉ lệ tiêu cực >= `alert_neg_pct` (khi số ý kiến >= `min_n`)
+    - Tăng >= `alert_delta_pp` điểm phần trăm so với học kỳ trước (mỗi học kỳ >= `min_n`)
+    """
+    alerts: list[dict] = []
+    if units.empty:
+        return alerts
+
+    has_sem = "hoc_ky" in units.columns and units["hoc_ky"].astype(str).str.strip().ne("").any()
+    semesters = (
+        sorted(units[units["hoc_ky"].astype(str).str.strip() != ""]["hoc_ky"].astype(str).unique().tolist(),
+               key=_natural_sort_key)
+        if has_sem else []
+    )
+
+    for col, label in (("giang_vien", "Giảng viên"), ("hoc_phan", "Học phần")):
+        if col not in units.columns:
+            continue
+        sub = units[units[col].astype(str).str.strip() != ""]
+        if sub.empty:
+            continue
+
+        for name, grp in sub.groupby(col, sort=False):
+            n = int(len(grp))
+            if n >= min_n:
+                n_neg = int((grp["cam_xuc"] == NEG_LABEL).sum())
+                neg_pct = _round_pct(n_neg, n)
+                if neg_pct >= alert_neg_pct:
+                    alerts.append({
+                        "loai_doi_tuong": label,
+                        "ten": str(name),
+                        "loai_canh_bao": "tieu_cuc_cao",
+                        "ly_do": f"Tỉ lệ tiêu cực đạt {neg_pct:.1f}% (≥ {alert_neg_pct:.0f}%)",
+                        "ti_le_tieu_cuc": neg_pct,
+                        "so_y_kien": n,
+                        "so_tieu_cuc": n_neg,
+                    })
+
+            # Kiểm tra tăng đột biến giữa hai học kỳ gần nhất có đủ dữ liệu
+            if len(semesters) >= 2:
+                sem_stats = []
+                for sem in semesters:
+                    gs = grp[grp["hoc_ky"].astype(str) == sem]
+                    ns = int(len(gs))
+                    if ns >= min_n:
+                        nn = int((gs["cam_xuc"] == NEG_LABEL).sum())
+                        sem_stats.append((sem, ns, nn, _round_pct(nn, ns)))
+                if len(sem_stats) >= 2:
+                    prev_sem, prev_n, _, prev_pct = sem_stats[-2]
+                    curr_sem, curr_n, curr_neg, curr_pct = sem_stats[-1]
+                    delta = round(curr_pct - prev_pct, 1)
+                    if delta >= alert_delta_pp:
+                        alerts.append({
+                            "loai_doi_tuong": label,
+                            "ten": str(name),
+                            "loai_canh_bao": "tang_dot_bien",
+                            "ly_do": (
+                                f"Tỉ lệ tiêu cực tăng +{delta:.1f} điểm % "
+                                f"từ {prev_sem} ({prev_pct:.1f}%, {prev_n} ý kiến) "
+                                f"lên {curr_sem} ({curr_pct:.1f}%, {curr_n} ý kiến)"
+                            ),
+                            "ti_le_tieu_cuc": curr_pct,
+                            "muc_tang_diem_pt": delta,
+                            "ky_truoc": prev_sem,
+                            "ky_sau": curr_sem,
+                            "so_y_kien": curr_n,
+                            "so_tieu_cuc": curr_neg,
+                        })
+
+    alerts.sort(key=lambda a: (0 if a["loai_canh_bao"] == "tang_dot_bien" else 1, -a["ti_le_tieu_cuc"], -a["so_y_kien"]))
+    return alerts
+
+
+def compute_dashboard(
+    rows_df: pd.DataFrame,
+    clauses: list[dict],
+    meta: dict,
+    filters: dict[str, str] | None = None,
+    min_n: int | None = None,
+    alert_neg_pct: float | None = None,
+    alert_delta_pp: float | None = None,
+) -> dict:
+    """Tính toàn bộ số liệu dashboard cho một lần phân tích theo bộ lọc."""
+    min_n_val = DEFAULT_MIN_N if min_n is None else min_n
+    neg_thr = DEFAULT_ALERT_NEG_PCT if alert_neg_pct is None else alert_neg_pct
+    delta_thr = DEFAULT_ALERT_DELTA_PP if alert_delta_pp is None else alert_delta_pp
+    f = filters or {}
+    che_do = f.get("che_do") or "cau"
+
+    units = build_units_df(rows_df, clauses, filters=f)
+    total_units = int(len(units))
+
+    cx_counts = {cx: int((units["cam_xuc"] == cx).sum()) if total_units else 0 for cx in LABELS["cam_xuc"]}
+    cx_pcts = {cx: _round_pct(cx_counts[cx], total_units) for cx in LABELS["cam_xuc"]}
+
+    if total_units:
+        ct = pd.crosstab(units["chu_de"], units["cam_xuc"]).reindex(
+            index=LABELS["chu_de"], columns=LABELS["cam_xuc"], fill_value=0
+        )
+    else:
+        ct = pd.DataFrame(0, index=LABELS["chu_de"], columns=LABELS["cam_xuc"])
+    theo_chu_de = {
+        cd: {cx: int(ct.loc[cd, cx]) for cx in LABELS["cam_xuc"]}
+        for cd in LABELS["chu_de"]
+    }
+
+    valid_base = rows_df[rows_df["hop_le"].astype(str).str.lower().isin(("true", "1", "yes"))]
+    so_cau_nhieu_y = int(valid_base["nhieu_y"].astype(str).str.lower().isin(("true", "1", "yes")).sum()) if not valid_base.empty else 0
+
+    return {
+        "id": meta["id"],
+        "ten_tep": meta.get("ten_tep", ""),
+        "thoi_gian_tao": meta.get("thoi_gian_tao", ""),
+        "thoi_gian_giay": meta.get("thoi_gian_giay", 0.0),
+        "mo_hinh": meta.get("mo_hinh", {}),
+        "la_du_lieu_demo": bool(meta.get("la_du_lieu_demo", False)),
+        "cot_anh_xa": meta.get("cot_anh_xa", {}),
+        "bo_loc_ap_dung": {k: v for k, v in f.items() if v},
+        "bo_loc_tuy_chon": meta.get("bo_loc_tuy_chon", {}),
+        "nhan_chuan": LABELS,
+        "nguong": {
+            "min_n": min_n_val,
+            "ti_le_tieu_cuc_canh_bao": neg_thr,
+            "muc_tang_diem_pt_canh_bao": delta_thr,
+        },
+        "tong_quan": {
+            "so_dong": int(meta.get("so_dong", len(rows_df))),
+            "so_dong_hop_le": int(meta.get("so_dong_hop_le", len(valid_base))),
+            "so_dong_bo_qua": int(meta.get("so_dong_bo_qua", len(rows_df) - len(valid_base))),
+            "so_y_kien": total_units,
+            "so_cau_nhieu_y": so_cau_nhieu_y,
+            "che_do": che_do,
+            "cam_xuc_dem": cx_counts,
+            "cam_xuc_ti_le": cx_pcts,
+        },
+        "theo_chu_de": theo_chu_de,
+        "xep_hang_giang_vien": compute_rankings(units, "giang_vien", min_n_val),
+        "xep_hang_hoc_phan": compute_rankings(units, "hoc_phan", min_n_val),
+        "xu_huong_hoc_ky": compute_semester_trend(units),
+        "canh_bao": compute_alerts(units, min_n_val, neg_thr, delta_thr),
+    }
+
+
+class AnalysisStore:
+    """
+    Quản lý tác vụ nền (1 luồng riêng) và lưu trữ kết quả phân tích (bộ nhớ + đĩa CSV/JSON).
+    """
+
+    def __init__(
+        self,
+        results_dir: Path | str | None = None,
+        max_analyses: int | None = None,
+        batch_size: int | None = None,
+    ):
+        self.results_dir = Path(results_dir or os.environ.get("RESULTS_DIR", DEFAULT_RESULTS_DIR))
+        self.max_analyses = max_analyses if max_analyses is not None else int(os.environ.get("MAX_ANALYSES", DEFAULT_MAX_ANALYSES))
+        self.batch_size = batch_size if batch_size is not None else int(os.environ.get("BATCH_SIZE", DEFAULT_BATCH_SIZE))
+        self._lock = threading.Lock()
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="analysis-worker")
+        self._jobs: OrderedDict[str, dict] = OrderedDict()
+        self._cache: OrderedDict[str, tuple[pd.DataFrame, list[dict]]] = OrderedDict()
+        self._load_existing_from_disk()
+
+    def _load_existing_from_disk(self) -> None:
+        if not self.results_dir.exists():
+            return
+        metas: list[dict] = []
+        for sub in self.results_dir.iterdir():
+            meta_file = sub / "meta.json"
+            if sub.is_dir() and meta_file.exists():
+                try:
+                    m = json.loads(meta_file.read_text(encoding="utf-8"))
+                    if m.get("id") and (sub / "rows.csv").exists():
+                        metas.append(m)
+                except Exception:
+                    continue
+        metas.sort(key=lambda m: m.get("thoi_gian_tao", ""))
+        for m in metas[-self.max_analyses :]:
+            self._jobs[m["id"]] = m
+
+    def _enforce_limit_locked(self) -> None:
+        while len(self._jobs) > self.max_analyses:
+            old_id, _ = self._jobs.popitem(last=False)
+            self._cache.pop(old_id, None)
+            old_dir = self.results_dir / old_id
+            if old_dir.exists():
+                shutil.rmtree(old_dir, ignore_errors=True)
+
+    def list_analyses(self) -> list[dict]:
+        with self._lock:
+            items = list(self._jobs.values())
+        items.reverse()
+        return [
+            {
+                "id": m["id"],
+                "ten_tep": m.get("ten_tep", ""),
+                "trang_thai": m.get("trang_thai", "hoan_thanh"),
+                "tien_do": m.get("tien_do", 100.0),
+                "so_dong": m.get("so_dong", 0),
+                "so_dong_hop_le": m.get("so_dong_hop_le", 0),
+                "so_dong_bo_qua": m.get("so_dong_bo_qua", 0),
+                "thoi_gian_tao": m.get("thoi_gian_tao", ""),
+                "thoi_gian_giay": m.get("thoi_gian_giay", 0.0),
+                "la_du_lieu_demo": bool(m.get("la_du_lieu_demo", False)),
+            }
+            for m in items
+        ]
+
+    def get_status(self, aid: str) -> dict | None:
+        with self._lock:
+            m = self._jobs.get(aid)
+            return dict(m) if m else None
+
+    def get_data(self, aid: str) -> tuple[dict, pd.DataFrame, list[dict]] | None:
+        with self._lock:
+            meta = self._jobs.get(aid)
+            if not meta:
+                return None
+            meta_copy = dict(meta)
+            cached = self._cache.get(aid)
+        if cached is not None:
+            return meta_copy, cached[0], cached[1]
+        if meta_copy.get("trang_thai") != "hoan_thanh":
+            return meta_copy, pd.DataFrame(columns=ROW_COLUMNS), []
+
+        folder = self.results_dir / aid
+        rows_path = folder / "rows.csv"
+        clauses_path = folder / "clauses.json"
+        if not rows_path.exists():
+            return None
+        df = pd.read_csv(rows_path, encoding="utf-8", dtype=str, keep_default_na=False)
+        for num_col in ("cam_xuc_do_tin_cay", "cam_xuc_tieu_cuc", "cam_xuc_trung_tinh", "cam_xuc_tich_cuc", "chu_de_do_tin_cay"):
+            if num_col in df.columns:
+                df[num_col] = pd.to_numeric(df[num_col], errors="coerce").fillna(0.0)
+        if "row_id" in df.columns:
+            df["row_id"] = pd.to_numeric(df["row_id"], errors="coerce").fillna(0).astype(int)
+        clauses = json.loads(clauses_path.read_text(encoding="utf-8")) if clauses_path.exists() else []
+        with self._lock:
+            self._cache[aid] = (df, clauses)
+            while len(self._cache) > self.max_analyses:
+                self._cache.popitem(last=False)
+        return meta_copy, df, clauses
+
+    def start_job(
+        self,
+        df: pd.DataFrame,
+        filename: str,
+        column_map: dict[str, str],
+        predictor,
+        is_demo: bool = False,
+    ) -> dict:
+        aid = uuid.uuid4().hex[:12]
+        y_col = column_map["y_kien"]
+        texts = df[y_col].astype(str).str.strip().tolist()
+        valid_mask = [bool(_VALID_TEXT_RE.search(t)) for t in texts]
+        n_total = len(texts)
+        n_valid = sum(valid_mask)
+        n_skip = n_total - n_valid
+
+        meta = {
+            "id": aid,
+            "ten_tep": filename,
+            "trang_thai": "dang_cho",
+            "tien_do": 0.0,
+            "so_dong": n_total,
+            "so_dong_hop_le": n_valid,
+            "so_dong_da_xu_ly": 0,
+            "so_dong_bo_qua": n_skip,
+            "loi": "",
+            "thoi_gian_tao": datetime.now(timezone.utc).isoformat(),
+            "thoi_gian_giay": 0.0,
+            "la_du_lieu_demo": bool(is_demo),
+            "mo_hinh": predictor.info(),
+            "cot_anh_xa": dict(column_map),
+            "bo_loc_tuy_chon": {},
+        }
+        with self._lock:
+            self._jobs[aid] = meta
+            self._enforce_limit_locked()
+
+        self._executor.submit(self._run_job, aid, df.copy(), texts, valid_mask, column_map, predictor)
+        return dict(meta)
+
+    def _update_job(self, aid: str, **fields: Any) -> None:
+        with self._lock:
+            if aid in self._jobs:
+                self._jobs[aid].update(fields)
+
+    def _run_job(
+        self,
+        aid: str,
+        df: pd.DataFrame,
+        texts: list[str],
+        valid_mask: list[bool],
+        column_map: dict[str, str],
+        predictor,
+    ) -> None:
+        t0 = time.perf_counter()
+        self._update_job(aid, trang_thai="dang_xu_ly", tien_do=0.0)
+        try:
+            n_total = len(texts)
+            opt_vals: dict[str, list[str]] = {}
+            for role in ("giang_vien", "hoc_phan", "khoa", "hoc_ky"):
+                cname = column_map.get(role, "")
+                if cname and cname in df.columns:
+                    opt_vals[role] = df[cname].astype(str).str.strip().tolist()
+                else:
+                    opt_vals[role] = [""] * n_total
+
+            records: list[dict] = []
+            for i in range(n_total):
+                records.append({
+                    "row_id": i,
+                    "y_kien": texts[i],
+                    "sau_tien_xu_ly": "",
+                    "giang_vien": opt_vals["giang_vien"][i],
+                    "hoc_phan": opt_vals["hoc_phan"][i],
+                    "khoa": opt_vals["khoa"][i],
+                    "hoc_ky": opt_vals["hoc_ky"][i],
+                    "hop_le": valid_mask[i],
+                    "cam_xuc": "" if valid_mask[i] else "(dòng trống – bỏ qua)",
+                    "cam_xuc_do_tin_cay": 0.0,
+                    "cam_xuc_tieu_cuc": 0.0,
+                    "cam_xuc_trung_tinh": 0.0,
+                    "cam_xuc_tich_cuc": 0.0,
+                    "chu_de": "",
+                    "chu_de_do_tin_cay": 0.0,
+                    "nhieu_y": False,
+                })
+
+            valid_indices = [i for i, ok in enumerate(valid_mask) if ok]
+            n_valid = len(valid_indices)
+            clauses_all: list[dict] = []
+            processed = 0
+
+            for start in range(0, n_valid, self.batch_size):
+                batch_idx = valid_indices[start : start + self.batch_size]
+                batch_texts = [texts[i] for i in batch_idx]
+                batch_segs = [P.preprocess(t) for t in batch_texts]
+                preds = predictor.predict_segmented(batch_texts, batch_segs, batch_size=self.batch_size)
+                splits = analyze_clauses_batch(
+                    batch_texts,
+                    lambda sents: predictor.predict(sents, batch_size=self.batch_size),
+                )
+
+                for row_i, pred, sp in zip(batch_idx, preds, splits):
+                    rec = records[row_i]
+                    cx_prob = pred["cam_xuc_xac_suat"]
+                    cd_prob = pred["chu_de_xac_suat"]
+                    rec["sau_tien_xu_ly"] = pred["sau_tien_xu_ly"]
+                    rec["cam_xuc"] = pred["cam_xuc"]
+                    rec["cam_xuc_do_tin_cay"] = round(max(cx_prob.values()), 4)
+                    rec["cam_xuc_tieu_cuc"] = round(cx_prob.get(NEG_LABEL, 0.0), 4)
+                    rec["cam_xuc_trung_tinh"] = round(cx_prob.get(NEU_LABEL, 0.0), 4)
+                    rec["cam_xuc_tich_cuc"] = round(cx_prob.get(POS_LABEL, 0.0), 4)
+                    rec["chu_de"] = pred["chu_de"]
+                    rec["chu_de_do_tin_cay"] = round(max(cd_prob.values()), 4)
+                    rec["nhieu_y"] = bool(sp["nhieu_y"])
+                    if sp["nhieu_y"]:
+                        for cl in sp["cac_y"]:
+                            c_cx = cl.get("cam_xuc_xac_suat", {})
+                            c_cd = cl.get("chu_de_xac_suat", {})
+                            clauses_all.append({
+                                "row_id": row_i,
+                                "van_ban": cl["van_ban"],
+                                "sau_tien_xu_ly": cl.get("sau_tien_xu_ly", ""),
+                                "cam_xuc": cl["cam_xuc"],
+                                "cam_xuc_do_tin_cay": round(max(c_cx.values()), 4) if c_cx else 0.0,
+                                "cam_xuc_tieu_cuc": round(c_cx.get(NEG_LABEL, 0.0), 4),
+                                "cam_xuc_trung_tinh": round(c_cx.get(NEU_LABEL, 0.0), 4),
+                                "cam_xuc_tich_cuc": round(c_cx.get(POS_LABEL, 0.0), 4),
+                                "chu_de": cl["chu_de"],
+                                "chu_de_do_tin_cay": round(max(c_cd.values()), 4) if c_cd else 0.0,
+                            })
+
+                processed += len(batch_idx)
+                pct = round((processed / n_valid) * 100.0, 1) if n_valid else 100.0
+                self._update_job(aid, so_dong_da_xu_ly=processed, tien_do=pct)
+
+            out_df = pd.DataFrame(records, columns=ROW_COLUMNS)
+            options = {}
+            for role in ("khoa", "hoc_ky", "giang_vien", "hoc_phan"):
+                vals = sorted(
+                    {v for v in out_df[role].astype(str).tolist() if v.strip()},
+                    key=_natural_sort_key,
+                )
+                options[role] = vals
+            options["chu_de"] = list(LABELS["chu_de"])
+            options["cam_xuc"] = list(LABELS["cam_xuc"])
+
+            elapsed = round(time.perf_counter() - t0, 2)
+            self._update_job(
+                aid,
+                trang_thai="hoan_thanh",
+                tien_do=100.0,
+                so_dong_da_xu_ly=n_valid,
+                thoi_gian_giay=elapsed,
+                bo_loc_tuy_chon=options,
+            )
+
+            # Lưu xuống đĩa (CSV UTF-8 + JSON)
+            folder = self.results_dir / aid
+            folder.mkdir(parents=True, exist_ok=True)
+            out_df.to_csv(folder / "rows.csv", index=False, encoding="utf-8")
+            (folder / "clauses.json").write_text(
+                json.dumps(clauses_all, ensure_ascii=False), encoding="utf-8"
+            )
+            with self._lock:
+                meta_snap = dict(self._jobs[aid])
+                self._cache[aid] = (out_df, clauses_all)
+                self._enforce_limit_locked()
+            (folder / "meta.json").write_text(
+                json.dumps(meta_snap, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except Exception as exc:
+            self._update_job(
+                aid,
+                trang_thai="loi",
+                loi=f"Lỗi khi xử lý tệp: {exc}",
+                thoi_gian_giay=round(time.perf_counter() - t0, 2),
+            )

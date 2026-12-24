@@ -1,0 +1,233 @@
+"""
+Router `/api/analyses`: kiểm tra/ghép cột, khởi chạy tác vụ nền, theo dõi tiến độ,
+lấy dữ liệu dashboard, lọc và danh sách dòng kết quả.
+"""
+from __future__ import annotations
+
+import os
+from typing import Optional
+
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+
+from app.services.analysis import AnalysisStore, build_units_df, compute_dashboard
+from app.services.io_files import ALL_ROLES, guess_columns, read_tabular_bytes
+
+router = APIRouter(prefix="/api/analyses", tags=["Phân tích khảo sát"])
+
+_store: AnalysisStore | None = None
+
+
+def get_store() -> AnalysisStore:
+    global _store
+    if _store is None:
+        _store = AnalysisStore()
+    return _store
+
+
+def _check_upload_limits(raw: bytes, df_len: int) -> None:
+    max_mb = float(os.environ.get("MAX_FILE_MB", 5))
+    max_rows = int(os.environ.get("MAX_ROWS", 5000))
+    if len(raw) > max_mb * 1024 * 1024:
+        raise HTTPException(400, f"Tệp lớn hơn giới hạn {max_mb:g} MB.")
+    if df_len > max_rows:
+        raise HTTPException(400, f"Tệp có {df_len} dòng, vượt giới hạn {max_rows} dòng.")
+
+
+@router.get("")
+def list_analyses():
+    return {"danh_sach": get_store().list_analyses()}
+
+
+@router.post("/inspect")
+async def inspect_file(file: UploadFile = File(...)):
+    """Đọc trước tệp CSV/XLSX để trả danh sách cột, gợi ý ghép cột và 5 dòng mẫu."""
+    raw = await file.read()
+    max_mb = float(os.environ.get("MAX_FILE_MB", 5))
+    if len(raw) > max_mb * 1024 * 1024:
+        raise HTTPException(400, f"Tệp lớn hơn giới hạn {max_mb:g} MB.")
+    try:
+        df = read_tabular_bytes(raw, file.filename or "")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    _check_upload_limits(raw, len(df))
+    guessed = guess_columns(df)
+    return {
+        "ten_tep": file.filename or "khao_sat",
+        "so_dong": int(len(df)),
+        "cac_cot": list(df.columns),
+        "goi_y_cot": guessed,
+        "mau_dong": df.head(5).to_dict("records"),
+    }
+
+
+@router.post("")
+async def create_analysis(
+    file: UploadFile = File(...),
+    y_kien: str = Form(""),
+    giang_vien: str = Form(""),
+    hoc_phan: str = Form(""),
+    khoa: str = Form(""),
+    hoc_ky: str = Form(""),
+):
+    """Tải tệp CSV/XLSX kèm ánh xạ cột và khởi chạy tác vụ phân tích nền; trả về `id` ngay."""
+    from app.main import get_predictor
+
+    raw = await file.read()
+    max_mb = float(os.environ.get("MAX_FILE_MB", 5))
+    if len(raw) > max_mb * 1024 * 1024:
+        raise HTTPException(400, f"Tệp lớn hơn giới hạn {max_mb:g} MB.")
+    try:
+        df = read_tabular_bytes(raw, file.filename or "")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    _check_upload_limits(raw, len(df))
+
+    guessed = guess_columns(df)
+    col_map = {
+        "y_kien": y_kien.strip() or guessed["y_kien"],
+        "giang_vien": giang_vien.strip(),
+        "hoc_phan": hoc_phan.strip(),
+        "khoa": khoa.strip(),
+        "hoc_ky": hoc_ky.strip(),
+    }
+    # Nếu người dùng không truyền cột tùy chọn nào và cũng không truyền y_kien -> dùng gợi ý tự động
+    if not any([y_kien.strip(), giang_vien.strip(), hoc_phan.strip(), khoa.strip(), hoc_ky.strip()]):
+        col_map = guessed
+
+    if not col_map["y_kien"] or col_map["y_kien"] not in df.columns:
+        raise HTTPException(
+            400,
+            f"Không tìm thấy cột phản hồi '{col_map['y_kien']}'. Các cột hiện có: {', '.join(df.columns)}",
+        )
+    for role in ALL_ROLES:
+        cname = col_map[role]
+        if cname and cname not in df.columns:
+            raise HTTPException(400, f"Không tìm thấy cột '{cname}' cho trường '{role}'.")
+
+    job = get_store().start_job(
+        df=df,
+        filename=file.filename or "khao_sat",
+        column_map=col_map,
+        predictor=get_predictor(),
+        is_demo=False,
+    )
+    return {
+        "id": job["id"],
+        "trang_thai": job["trang_thai"],
+        "so_dong": job["so_dong"],
+        "so_dong_hop_le": job["so_dong_hop_le"],
+        "cot_anh_xa": job["cot_anh_xa"],
+    }
+
+
+@router.get("/{aid}/status")
+def analysis_status(aid: str):
+    st = get_store().get_status(aid)
+    if not st:
+        raise HTTPException(404, "Không tìm thấy phiên phân tích.")
+    return {
+        "id": st["id"],
+        "ten_tep": st.get("ten_tep", ""),
+        "trang_thai": st["trang_thai"],
+        "tien_do": st["tien_do"],
+        "so_dong": st["so_dong"],
+        "so_dong_hop_le": st["so_dong_hop_le"],
+        "so_dong_da_xu_ly": st["so_dong_da_xu_ly"],
+        "so_dong_bo_qua": st["so_dong_bo_qua"],
+        "thoi_gian_giay": st.get("thoi_gian_giay", 0.0),
+        "loi": st.get("loi", ""),
+        "la_du_lieu_demo": bool(st.get("la_du_lieu_demo", False)),
+    }
+
+
+@router.get("/{aid}")
+def get_analysis_dashboard(
+    aid: str,
+    khoa: Optional[str] = Query(default=""),
+    hoc_ky: Optional[str] = Query(default=""),
+    giang_vien: Optional[str] = Query(default=""),
+    hoc_phan: Optional[str] = Query(default=""),
+    chu_de: Optional[str] = Query(default=""),
+    cam_xuc: Optional[str] = Query(default=""),
+    che_do: str = Query(default="cau", pattern="^(cau|y)$"),
+    min_n: Optional[int] = Query(default=None, ge=1, le=500),
+):
+    data = get_store().get_data(aid)
+    if not data:
+        raise HTTPException(404, "Không tìm thấy phiên phân tích.")
+    meta, rows_df, clauses = data
+    if meta["trang_thai"] != "hoan_thanh":
+        raise HTTPException(409, f"Phiên phân tích chưa hoàn thành (trạng thái: {meta['trang_thai']}).")
+    filters = {
+        "khoa": khoa or "",
+        "hoc_ky": hoc_ky or "",
+        "giang_vien": giang_vien or "",
+        "hoc_phan": hoc_phan or "",
+        "chu_de": chu_de or "",
+        "cam_xuc": cam_xuc or "",
+        "che_do": che_do,
+    }
+    return compute_dashboard(rows_df, clauses, meta, filters=filters, min_n=min_n)
+
+
+@router.get("/{aid}/rows")
+def get_analysis_rows(
+    aid: str,
+    khoa: Optional[str] = Query(default=""),
+    hoc_ky: Optional[str] = Query(default=""),
+    giang_vien: Optional[str] = Query(default=""),
+    hoc_phan: Optional[str] = Query(default=""),
+    chu_de: Optional[str] = Query(default=""),
+    cam_xuc: Optional[str] = Query(default=""),
+    che_do: str = Query(default="cau", pattern="^(cau|y)$"),
+    q: Optional[str] = Query(default=""),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+):
+    """Trả danh sách dòng kết quả có phân trang và lọc để hiển thị bảng chi tiết."""
+    data = get_store().get_data(aid)
+    if not data:
+        raise HTTPException(404, "Không tìm thấy phiên phân tích.")
+    meta, rows_df, clauses = data
+    if meta["trang_thai"] != "hoan_thanh":
+        raise HTTPException(409, "Phiên phân tích chưa hoàn thành.")
+
+    filters = {
+        "khoa": khoa or "",
+        "hoc_ky": hoc_ky or "",
+        "giang_vien": giang_vien or "",
+        "hoc_phan": hoc_phan or "",
+        "chu_de": chu_de or "",
+        "cam_xuc": cam_xuc or "",
+        "che_do": che_do,
+    }
+    units = build_units_df(rows_df, clauses, filters=filters)
+    if q and q.strip() and not units.empty:
+        units = units[units["y_kien"].astype(str).str.contains(q.strip(), case=False, na=False, regex=False)]
+
+    total = int(len(units))
+    page = units.iloc[offset : offset + limit]
+    clauses_by_row: dict[int, list[dict]] = {}
+    for cl in clauses:
+        clauses_by_row.setdefault(int(cl["row_id"]), []).append(cl)
+
+    items = []
+    for rec in page.to_dict("records"):
+        rid = int(rec["row_id"])
+        is_multi = str(rec.get("nhieu_y", "")).lower() in ("true", "1", "yes")
+        items.append({
+            "row_id": rid,
+            "y_kien": rec["y_kien"],
+            "giang_vien": rec.get("giang_vien", ""),
+            "hoc_phan": rec.get("hoc_phan", ""),
+            "khoa": rec.get("khoa", ""),
+            "hoc_ky": rec.get("hoc_ky", ""),
+            "cam_xuc": rec["cam_xuc"],
+            "cam_xuc_do_tin_cay": float(rec.get("cam_xuc_do_tin_cay", 0.0)),
+            "chu_de": rec["chu_de"],
+            "chu_de_do_tin_cay": float(rec.get("chu_de_do_tin_cay", 0.0)),
+            "nhieu_y": is_multi,
+            "cac_y": clauses_by_row.get(rid, []) if (is_multi and che_do == "cau") else [],
+        })
+
+    return {"tong": total, "offset": offset, "limit": limit, "dong": items}
