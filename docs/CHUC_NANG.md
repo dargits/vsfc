@@ -86,6 +86,14 @@ Hệ thống được tổ chức theo hướng tách biệt rõ tầng giao di�
 - **Tiền xử lý `ABBREV_V2` (`ABBREV_VERSION=v2`)**: Mở rộng từ điển viết tắt GenZ/sinh viên (giữ nguyên `ABBREV` v1, không thêm `"đt"`, quy tắc `\d+p → phút`).
 - **Trang "Về mô hình" (`/api/model-info`)**: Đọc `models/thong_tin_mo_hinh.json`, hiển thị Accuracy/Macro-F1, biểu đồ F1 từng lớp & ma trận nhầm lẫn bằng Chart.js nội bộ, dữ liệu/ngày huấn luyện và mục "Giới hạn đã biết".
 
+### F10. Cải tiến giao diện và tiện ích vận hành
+- **Trang trống & chế độ demo**: Trong `DEMO_MODE=1`, Tổng quan tự động mở bộ dữ liệu minh họa. Trang trống có dải giới thiệu quy trình 3 bước (*Tải khảo sát → Tự phân loại cảm xúc & chủ đề → Vấn đề nổi bật & báo cáo*) và 3 chỉ số lấy từ `models/thong_tin_mo_hinh.json` (`macro-F1 cảm xúc`, `macro-F1 chủ đề`, `thời gian dự đoán trung bình`).
+- **Sidebar & thương hiệu thống nhất**: Thống nhất tên ứng dụng **"Phân tích phản hồi sinh viên"** ở thanh bên, `<title>` và báo cáo Word; chân sidebar ghi **"Đồ án tốt nghiệp – Bàn Hữu Sự"**. Mục **Biểu mẫu khảo sát** và **Quản trị** luôn hiển thị, kèm biểu tượng ổ khóa và tooltip *"Đăng nhập để dùng"* khi chưa đủ quyền. Responsive dưới `768px`: thanh bên thu gọn thành menu gập, bảng và biểu đồ cuộn ngang không tràn màn hình.
+- **Câu tóm tắt tự động đầu Tổng quan**: Sinh theo mẫu từ số liệu thực tế (không dùng LLM), tự cập nhật theo bộ lọc: tổng số phản hồi, tỉ lệ tiêu cực, chủ đề nhiều tiêu cực nhất kèm 2–3 cụm từ nổi bật từ F2, và cảnh báo tăng đột biến mạnh nhất nếu có.
+- **Tải tệp mẫu Excel (`GET /api/analyses/template.xlsx`)**: Sinh tệp `.xlsx` gồm 5 cột chuẩn (`Khoa`, `Học kỳ`, `Giảng viên`, `Học phần`, `Ý kiến phản hồi`) và 5 dòng ví dụ.
+- **So sánh 2 phiên phân tích (`GET /api/analyses/compare`)**: Đặt cạnh nhau tỉ lệ cảm xúc theo chủ đề giữa hai phiên, tô màu chênh lệch tiêu cực (tăng đỏ, giảm xanh) và liệt kê cụm vấn đề mới xuất hiện ở phiên sau.
+- **Phím tắt Hàng đợi duyệt**: Hỗ trợ thao tác nhanh `1`/`2`/`3` (cảm xúc), `Q`/`W`/`E`/`R` (chủ đề), `Enter` (lưu), `N` (bỏ qua) kèm thanh gợi ý ngay trên giao diện.
+
 ---
 
 ## 3. Kết quả đo hiệu năng và bộ nhớ thực tế (CPU)
