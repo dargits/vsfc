@@ -123,6 +123,45 @@
           </div>
           <h3>Chưa có dữ liệu khảo sát nào được mở</h3>
           <p>Tải tệp khảo sát CSV / Excel (.xlsx), nhập từ Google Sheets hoặc mở ngay bộ dữ liệu minh họa 1.500 dòng để xem bảng điều khiển.</p>
+          <div class="intro-steps" aria-label="Quy trình 3 bước">
+            <div class="intro-step">
+              <span class="intro-step-num">1</span>
+              <div>
+                <b>Tải khảo sát</b>
+                <div class="muted">CSV, Excel (.xlsx) hoặc Google Sheets</div>
+              </div>
+            </div>
+            <span class="intro-arrow" aria-hidden="true">→</span>
+            <div class="intro-step">
+              <span class="intro-step-num">2</span>
+              <div>
+                <b>Tự phân loại cảm xúc &amp; chủ đề</b>
+                <div class="muted">Mô hình PhoBERT, tách câu nhiều ý</div>
+              </div>
+            </div>
+            <span class="intro-arrow" aria-hidden="true">→</span>
+            <div class="intro-step">
+              <span class="intro-step-num">3</span>
+              <div>
+                <b>Vấn đề nổi bật &amp; báo cáo</b>
+                <div class="muted">Cảnh báo, log-odds &amp; xuất Word (.docx)</div>
+              </div>
+            </div>
+          </div>
+          <div class="intro-metrics" aria-label="Chỉ số mô hình">
+            <div class="intro-metric">
+              <span class="muted">Macro-F1 cảm xúc</span>
+              <strong id="empty-f1-cx">—</strong>
+            </div>
+            <div class="intro-metric">
+              <span class="muted">Macro-F1 chủ đề</span>
+              <strong id="empty-f1-cd">—</strong>
+            </div>
+            <div class="intro-metric">
+              <span class="muted">Thời gian dự đoán TB</span>
+              <strong id="empty-avg-ms">—</strong>
+            </div>
+          </div>
           <div class="btn-row" style="justify-content:center">
             <button type="button" class="btn btn-primary" data-go-upload>Tải tệp khảo sát</button>
             <button type="button" class="btn btn-soft" data-go-demo>Dùng dữ liệu minh họa</button>

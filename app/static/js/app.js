@@ -173,9 +173,14 @@
         startQueueMonitor(state.activeJobId || state.queue[0].id);
       }
       if (autoSelectFirst && !state.analysisId) {
-        const done = state.history.find((h) => h.trang_thai === "hoan_thanh");
+        const done = state.auth.demo_mode
+          ? state.history.find((h) => h.trang_thai === "hoan_thanh" && h.la_du_lieu_demo) ||
+            state.history.find((h) => h.trang_thai === "hoan_thanh")
+          : state.history.find((h) => h.trang_thai === "hoan_thanh");
         if (done) {
           await selectAnalysis(done.id, false);
+        } else if (state.auth.demo_mode && state.queue.length === 0) {
+          await startDemoAnalysis(true);
         }
       }
     } catch (e) {
@@ -962,13 +967,13 @@
     }
   }
 
-  async function startDemoAnalysis() {
+  async function startDemoAnalysis(stayOnDashboard = false) {
     showErr("upload-err", "");
     const btn = $("btn-demo-data");
     if (btn) btn.disabled = true;
     try {
       const job = await API.startDemo();
-      switchView("upload");
+      if (!stayOnDashboard) switchView("upload");
       notifyJobStarted(job);
       startQueueMonitor(job.id);
     } catch (e) {
@@ -1588,7 +1593,7 @@
       b.addEventListener("click", () => switchView("upload"))
     );
     document.querySelectorAll("[data-go-demo]").forEach((b) =>
-      b.addEventListener("click", startDemoAnalysis)
+      b.addEventListener("click", () => startDemoAnalysis(false))
     );
     if ($("btn-gq-open")) {
       $("btn-gq-open").addEventListener("click", () => switchView("upload"));
@@ -1735,7 +1740,7 @@
       $("btn-inspect-gsheet").addEventListener("click", handleInspectGSheet);
     }
     $("btn-start-analysis").addEventListener("click", startFileAnalysis);
-    $("btn-demo-data").addEventListener("click", startDemoAnalysis);
+    $("btn-demo-data").addEventListener("click", () => startDemoAnalysis(false));
 
     document.querySelectorAll("[data-issue-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1922,8 +1927,17 @@
 
     await loadAuth();
     try {
-      const h = await API.health();
+      const [h, mi] = await Promise.all([API.health(), API.modelInfo().catch(() => null)]);
       $("model-info").innerHTML = `<span class="dot"></span>Cảm xúc: ${esc(h.mo_hinh.cam_xuc)} · Chủ đề: ${esc(h.mo_hinh.chu_de)}`;
+      if (mi && mi.thong_tin) {
+        const info = mi.thong_tin;
+        if ($("empty-f1-cx")) $("empty-f1-cx").textContent = _fmtMetric(info.cam_xuc && info.cam_xuc.macro_f1);
+        if ($("empty-f1-cd")) $("empty-f1-cd").textContent = _fmtMetric(info.chu_de && info.chu_de.macro_f1);
+        if ($("empty-avg-ms")) {
+          const ms = mi.thoi_gian_du_doan_tb_ms;
+          $("empty-avg-ms").textContent = ms != null ? `${FMT_DEC1.format(Number(ms))} ms/câu` : "—";
+        }
+      }
     } catch {
       $("model-info").textContent = "Không kết nối được máy chủ";
     }

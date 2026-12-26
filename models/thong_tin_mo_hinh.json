@@ -3,6 +3,7 @@
   "du_lieu_huan_luyen": "UIT-VSFC (16.175 câu phản hồi tiếng Việt của sinh viên: 11.426 train / 1.583 dev / 3.166 test)",
   "ngay_huan_luyen": "2026-12-24",
   "phien_ban": "v2.0",
+  "thoi_gian_du_doan_tb_ms": 159,
   "cau_hinh_huan_luyen": "PhoBERT-base, AdamW lr 2e-5, batch 32, tối đa 4 epoch, warmup 10%, weight decay 0,01, MAX_LEN 96, GPU Tesla T4 (~4,4 phút/bài toán)",
   "cam_xuc": {
     "ten_mo_hinh": "PhoBERT-base (tinh chỉnh trên UIT-VSFC)",

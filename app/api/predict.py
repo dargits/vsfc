@@ -17,6 +17,7 @@ from app.services.splitting import analyze_clauses
 
 router = APIRouter(prefix="/api", tags=["Dự đoán"])
 MAX_API_CHARS = 1000
+_PREDICT_STATS = {"count": 0, "total_ms": 0.0}
 
 
 class PredictRequest(BaseModel):
@@ -69,8 +70,11 @@ def api_predict(body: PredictRequest, request: Request):
     res["nhan_kiem_tra"] = LOW_CONF_LABEL if can_xem_lai else ""
     res["khong_dau"] = is_unaccented_text(text)
     res["nguong_tin_cay"] = nguong
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+    _PREDICT_STATS["count"] += 1
+    _PREDICT_STATS["total_ms"] += elapsed_ms
     res["canh_bao"] = warn_list
-    res["thoi_gian_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    res["thoi_gian_ms"] = elapsed_ms
     return res
 
 
@@ -98,8 +102,14 @@ def get_model_info():
     cx = data.get("cam_xuc") or {}
     cd = data.get("chu_de") or {}
     has_metrics = any(v is not None for v in (cx.get("accuracy"), cx.get("macro_f1"), cd.get("accuracy"), cd.get("macro_f1")))
+    avg_ms = (
+        round(_PREDICT_STATS["total_ms"] / _PREDICT_STATS["count"], 1)
+        if _PREDICT_STATS["count"] > 0
+        else data.get("thoi_gian_du_doan_tb_ms")
+    )
     return {
         "mo_hinh_dang_chay": get_predictor().info(),
         "da_dien_so_lieu": has_metrics,
+        "thoi_gian_du_doan_tb_ms": avg_ms,
         "thong_tin": data,
     }

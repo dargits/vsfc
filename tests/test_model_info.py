@@ -49,3 +49,13 @@ def test_api_model_info_doc_duoc_du_lieu_that(tmp_path, monkeypatch):
     assert j["da_dien_so_lieu"] is True
     assert j["thong_tin"]["cam_xuc"]["macro_f1"] == 0.846
     assert "cam_xuc" in j["mo_hinh_dang_chay"]
+    assert "thoi_gian_du_doan_tb_ms" in j
+
+
+def test_trang_chu_co_dai_gioi_thieu_3_buoc_va_chi_so():
+    html = Path("app/static/index.html").read_text(encoding="utf-8")
+    assert "Tải khảo sát" in html
+    assert "Tự phân loại cảm xúc" in html
+    assert "Vấn đề nổi bật &amp; báo cáo" in html
+    for eid in ("empty-f1-cx", "empty-f1-cd", "empty-avg-ms"):
+        assert eid in html
