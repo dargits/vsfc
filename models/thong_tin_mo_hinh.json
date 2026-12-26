@@ -1,47 +1,103 @@
 {
-  "ghi_chu_huong_dan": "Điền số liệu thực nghiệm thật của đồ án vào các trường null bên dưới (Accuracy, Macro-F1, F1 từng lớp và ma trận nhầm lẫn trên tập test UIT-VSFC). Ứng dụng sẽ tự động đọc và vẽ biểu đồ tại trang 'Về mô hình'.",
+  "ghi_chu_huong_dan": "Số liệu trên tập test UIT-VSFC (3.166 câu) của đúng mô hình đang chạy: PhoBERT-base, cấu hình C (lr 2e-5, không trọng số lớp), seed 42, Tuần 6. Trường 'trung_binh_3_seed' là kết quả lặp lại với seed 42, 2024, 7 để đánh giá độ ổn định.",
   "du_lieu_huan_luyen": "UIT-VSFC (16.175 câu phản hồi tiếng Việt của sinh viên: 11.426 train / 1.583 dev / 3.166 test)",
-  "ngay_huan_luyen": "Chưa cập nhật (ví dụ: 2026-04-15)",
+  "ngay_huan_luyen": "2026-12-24",
   "phien_ban": "v2.0",
+  "cau_hinh_huan_luyen": "PhoBERT-base, AdamW lr 2e-5, batch 32, tối đa 4 epoch, warmup 10%, weight decay 0,01, MAX_LEN 96, GPU Tesla T4 (~4,4 phút/bài toán)",
   "cam_xuc": {
     "ten_mo_hinh": "PhoBERT-base (tinh chỉnh trên UIT-VSFC)",
-    "accuracy": null,
-    "macro_f1": null,
-    "nhan": ["Tiêu cực", "Trung tính", "Tích cực"],
+    "accuracy": 0.9381,
+    "macro_f1": 0.8397,
+    "nhan": [
+      "Tiêu cực",
+      "Trung tính",
+      "Tích cực"
+    ],
     "f1_tung_lop": {
-      "Tiêu cực": null,
-      "Trung tính": null,
-      "Tích cực": null
+      "Tiêu cực": 0.9537,
+      "Trung tính": 0.6098,
+      "Tích cực": 0.9556
     },
     "ma_tran_nham_lan": [
-      [null, null, null],
-      [null, null, null],
-      [null, null, null]
-    ]
+      [
+        1358,
+        28,
+        23
+      ],
+      [
+        27,
+        93,
+        47
+      ],
+      [
+        54,
+        17,
+        1519
+      ]
+    ],
+    "trung_binh_3_seed": {
+      "accuracy": 0.94,
+      "accuracy_std": 0.0017,
+      "macro_f1": 0.8366,
+      "macro_f1_std": 0.0032
+    }
   },
   "chu_de": {
     "ten_mo_hinh": "PhoBERT-base (tinh chỉnh trên UIT-VSFC)",
-    "accuracy": null,
-    "macro_f1": null,
-    "nhan": ["Giảng viên", "Chương trình đào tạo", "Cơ sở vật chất", "Khác"],
+    "accuracy": 0.8895,
+    "macro_f1": 0.796,
+    "nhan": [
+      "Giảng viên",
+      "Chương trình đào tạo",
+      "Cơ sở vật chất",
+      "Khác"
+    ],
     "f1_tung_lop": {
-      "Giảng viên": null,
-      "Chương trình đào tạo": null,
-      "Cơ sở vật chất": null,
-      "Khác": null
+      "Giảng viên": 0.9381,
+      "Chương trình đào tạo": 0.7708,
+      "Cơ sở vật chất": 0.9195,
+      "Khác": 0.5556
     },
     "ma_tran_nham_lan": [
-      [null, null, null, null],
-      [null, null, null, null],
-      [null, null, null, null],
-      [null, null, null, null]
-    ]
+      [
+        2145,
+        117,
+        4,
+        24
+      ],
+      [
+        93,
+        459,
+        8,
+        12
+      ],
+      [
+        4,
+        4,
+        137,
+        0
+      ],
+      [
+        41,
+        39,
+        4,
+        75
+      ]
+    ],
+    "trung_binh_3_seed": {
+      "accuracy": 0.8907,
+      "accuracy_std": 0.0019,
+      "macro_f1": 0.7942,
+      "macro_f1_std": 0.0044
+    }
   },
   "gioi_han_da_biet": [
-    "Lớp 'Trung tính' trong UIT-VSFC có tỉ lệ mẫu ít (~4%) nên F1 thường thấp hơn lớp Tiêu cực và Tích cực.",
-    "Câu phản hồi không dấu tiếng Việt, viết tắt lạ hoặc tiếng lóng mới có thể làm giảm độ tin cậy (hệ thống tự gắn nhãn 'Cần xem lại' khi xác suất < NGUONG_TIN_CAY).",
-    "PhoBERT cắt độ dài tối đa 96 token; các câu quá dài chỉ được xét phần đầu câu.",
-    "Các câu mỉa mai (sarcasm) hoặc chứa nhiều ý trái chiều không có liên từ rõ ràng có thể gây nhầm nhãn.",
-    "Kết quả phân loại tự động chỉ mang tính tham khảo hỗ trợ tổng hợp khảo sát, cần đối chiếu phản hồi gốc trước khi ra quyết định quản lý."
+    "Lớp 'Trung tính' chỉ chiếm khoảng 4,3% dữ liệu UIT-VSFC nên F1 thấp (0,61) so với Tiêu cực và Tích cực (khoảng 0,95); mô hình hay nhầm câu trung tính thành tích cực.",
+    "Chủ đề 'Khác' có F1 thấp (0,56) vì ít mẫu và nội dung rời rạc, thường bị nhầm sang 'Giảng viên' hoặc 'Chương trình đào tạo'.",
+    "Câu viết không dấu làm giảm mạnh độ chính xác: trên 13 câu thử nghiệm, độ chính xác cảm xúc giảm từ 92% xuống 38%. Hệ thống gắn nhãn 'Câu không dấu' và 'Cần xem lại' cho các trường hợp này.",
+    "Văn phong GenZ (viết tắt, tiếng lóng, emoji) làm macro-F1 trên tập 100 câu tự soạn giảm khoảng 0,10–0,12; từ điển viết tắt mở rộng (v2) gỡ lại một phần ở bài toán chủ đề.",
+    "PhoBERT xét tối đa 96 token; với câu quá dài chỉ phần đầu câu được dùng để phân loại.",
+    "Câu mỉa mai hoặc chứa nhiều ý trái chiều không có liên từ rõ ràng có thể bị nhầm nhãn.",
+    "Kết quả phân loại tự động chỉ mang tính tham khảo hỗ trợ tổng hợp khảo sát; cần đối chiếu phản hồi gốc trước khi ra quyết định quản lý."
   ]
 }
