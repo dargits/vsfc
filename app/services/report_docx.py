@@ -178,6 +178,12 @@ def build_report_docx(dashboard: dict, issues_data: dict) -> bytes:
     normal_style.font.size = Pt(12)
 
     # Tiêu đề báo cáo
+    app_p = doc.add_paragraph()
+    app_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    app_p.paragraph_format.space_after = Pt(2)
+    r_app = app_p.add_run("Phân tích phản hồi sinh viên")
+    _set_font(r_app, size=12, bold=True, color=MUTED_RGB)
+
     title_p = doc.add_paragraph()
     title_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     r_title = title_p.add_run("BÁO CÁO TỔNG HỢP PHÂN TÍCH PHẢN HỒI SINH VIÊN")

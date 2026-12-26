@@ -192,9 +192,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .history-box {
   margin-top: auto;
-  padding: 12px 10px 14px;
+  padding: 12px 10px 12px;
   border-top: 1px solid var(--line);
   background: #fafbfd;
+}
+.sidebar-footer {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--surface);
+  font-weight: 500;
 }
 .history-title {
   display: flex;
