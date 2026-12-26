@@ -437,6 +437,89 @@ def compute_dashboard(
     }
 
 
+def compare_analyses(
+    meta1: dict,
+    rows1: pd.DataFrame,
+    meta2: dict,
+    rows2: pd.DataFrame,
+    min_count: int = 3,
+) -> dict:
+    """So sánh 2 phiên phân tích: tỉ lệ cảm xúc theo chủ đề cạnh nhau và cụm vấn đề mới xuất hiện ở phiên sau."""
+    from app.services.issues import mine_issues_and_strengths
+
+    v1 = rows1[rows1["hop_le"].astype(str).str.lower().isin(("true", "1", "yes"))] if not rows1.empty else rows1
+    v2 = rows2[rows2["hop_le"].astype(str).str.lower().isin(("true", "1", "yes"))] if not rows2.empty else rows2
+
+    def _rates(df_sub: pd.DataFrame) -> tuple[int, dict[str, float]]:
+        n = int(len(df_sub))
+        return n, {cx: _round_pct(int((df_sub["cam_xuc"] == cx).sum()) if n else 0, n) for cx in LABELS["cam_xuc"]}
+
+    bang_so_sanh: list[dict] = []
+    for cd in LABELS["chu_de"]:
+        sub1 = v1[v1["chu_de"] == cd] if not v1.empty else v1
+        sub2 = v2[v2["chu_de"] == cd] if not v2.empty else v2
+        n1, r1 = _rates(sub1)
+        n2, r2 = _rates(sub2)
+        bang_so_sanh.append({
+            "chu_de": cd,
+            "so_y_kien_1": n1,
+            "ti_le_1": r1,
+            "so_y_kien_2": n2,
+            "ti_le_2": r2,
+            "chenh_lech_tieu_cuc": round(r2[NEG_LABEL] - r1[NEG_LABEL], 1),
+            "chenh_lech_tich_cuc": round(r2[POS_LABEL] - r1[POS_LABEL], 1),
+        })
+
+    n1_all, r1_all = _rates(v1)
+    n2_all, r2_all = _rates(v2)
+    tong_cong = {
+        "chu_de": "Tổng cộng",
+        "so_y_kien_1": n1_all,
+        "ti_le_1": r1_all,
+        "so_y_kien_2": n2_all,
+        "ti_le_2": r2_all,
+        "chenh_lech_tieu_cuc": round(r2_all[NEG_LABEL] - r1_all[NEG_LABEL], 1),
+        "chenh_lech_tich_cuc": round(r2_all[POS_LABEL] - r1_all[POS_LABEL], 1),
+    }
+
+    iss1 = mine_issues_and_strengths(v1, min_count=min_count, top_k=10) if not v1.empty else {"van_de_noi_bat": {}}
+    iss2 = mine_issues_and_strengths(v2, min_count=min_count, top_k=10) if not v2.empty else {"van_de_noi_bat": {}}
+
+    van_de_moi: list[dict] = []
+    for cd in LABELS["chu_de"]:
+        old_terms = {it["cum_tu"] for it in (iss1.get("van_de_noi_bat") or {}).get(cd, [])}
+        for it in (iss2.get("van_de_noi_bat") or {}).get(cd, []):
+            if it["cum_tu"] not in old_terms:
+                van_de_moi.append({
+                    "chu_de": cd,
+                    "cum_tu": it["cum_tu"],
+                    "hien_thi": it["hien_thi"],
+                    "so_luot_nhac": it["so_luot_nhac"],
+                    "ti_le_phan_tram": it["ti_le_phan_tram"],
+                    "cau_tieu_bieu": (it.get("cau_tieu_bieu") or [])[:1],
+                })
+    van_de_moi.sort(key=lambda x: (-x["so_luot_nhac"], -x["ti_le_phan_tram"], x["hien_thi"]))
+
+    return {
+        "phien_1": {
+            "id": meta1["id"],
+            "ten_tep": meta1.get("ten_tep", ""),
+            "thoi_gian_tao": meta1.get("thoi_gian_tao", ""),
+            "so_y_kien": n1_all,
+        },
+        "phien_2": {
+            "id": meta2["id"],
+            "ten_tep": meta2.get("ten_tep", ""),
+            "thoi_gian_tao": meta2.get("thoi_gian_tao", ""),
+            "so_y_kien": n2_all,
+        },
+        "nhan_chuan": LABELS,
+        "tong_cong": tong_cong,
+        "theo_chu_de": bang_so_sanh,
+        "van_de_moi_xuat_hien": van_de_moi,
+    }
+
+
 class AnalysisStore:
     """
     Quản lý tác vụ nền (1 luồng riêng) và lưu trữ kết quả phân tích (bộ nhớ + đĩa CSV/JSON).

@@ -115,6 +115,7 @@
     single: "Phân tích một câu",
     upload: "Tải dữ liệu khảo sát",
     issues: "Vấn đề nổi bật & Điểm mạnh",
+    compare: "So sánh 2 phiên phân tích",
     reports: "Xuất báo cáo tổng hợp",
     review: "Hàng đợi duyệt & sửa nhãn",
     model: "Về mô hình & kết quả đánh giá",
@@ -156,6 +157,8 @@
       refreshDashboard();
     } else if (view === "issues" && state.analysisId) {
       refreshIssues();
+    } else if (view === "compare") {
+      refreshCompareView();
     } else if (view === "reports") {
       renderReportsView();
     } else if (view === "review") {
@@ -1066,6 +1069,104 @@
       .join("");
   }
 
+  /* ================== SO SÁNH 2 PHIÊN PHÂN TÍCH ================== */
+  function refreshCompareView() {
+    showErr("cmp-err", "");
+    const done = (state.history || []).filter((h) => h.trang_thai === "hoan_thanh");
+    const sel1 = $("cmp-id1");
+    const sel2 = $("cmp-id2");
+    if (!sel1 || !sel2) return;
+
+    if (done.length < 2) {
+      $("cmp-empty").classList.remove("hidden");
+      $("cmp-result").classList.add("hidden");
+      sel1.innerHTML = `<option value="">(Cần ít nhất 2 phiên)</option>`;
+      sel2.innerHTML = `<option value="">(Cần ít nhất 2 phiên)</option>`;
+      if ($("btn-run-compare")) $("btn-run-compare").disabled = true;
+      return;
+    }
+
+    $("cmp-empty").classList.add("hidden");
+    if ($("btn-run-compare")) $("btn-run-compare").disabled = false;
+    const prev1 = sel1.value;
+    const prev2 = sel2.value;
+    const opts = done
+      .map((h) => `<option value="${esc(h.id)}">${esc(h.ten_tep)} (${FMT_INT.format(h.so_dong_hop_le)} ý kiến · ${formatDate(h.thoi_gian_tao)})</option>`)
+      .join("");
+    sel1.innerHTML = opts;
+    sel2.innerHTML = opts;
+    sel1.value = done.some((h) => h.id === prev1) ? prev1 : done[1].id;
+    sel2.value = done.some((h) => h.id === prev2) ? prev2 : done[0].id;
+    if (sel1.value === sel2.value) {
+      sel1.value = done[1].id;
+      sel2.value = done[0].id;
+    }
+    runCompare();
+  }
+
+  async function runCompare() {
+    showErr("cmp-err", "");
+    const id1 = $("cmp-id1") ? $("cmp-id1").value : "";
+    const id2 = $("cmp-id2") ? $("cmp-id2").value : "";
+    if (!id1 || !id2) return;
+    if (id1 === id2) {
+      showErr("cmp-err", "Vui lòng chọn 2 phiên phân tích khác nhau để so sánh.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const d = await API.compareAnalyses(id1, id2);
+      $("cmp-result").classList.remove("hidden");
+      $("cmp-meta").textContent = `Phiên A: ${d.phien_1.ten_tep} (${FMT_INT.format(d.phien_1.so_y_kien)} ý kiến)  →  Phiên B: ${d.phien_2.ten_tep} (${FMT_INT.format(d.phien_2.so_y_kien)} ý kiến)`;
+
+      const negL = d.nhan_chuan.cam_xuc[0];
+      const posL = d.nhan_chuan.cam_xuc[2];
+      const rows = [...(d.theo_chu_de || []), d.tong_cong];
+      $("cmp-tbody").innerHTML = rows
+        .map((r, idx) => {
+          const isTotal = idx === rows.length - 1;
+          const diff = Number(r.chenh_lech_tieu_cuc || 0);
+          const diffCls = diff > 0 ? "diff-up" : diff < 0 ? "diff-down" : "diff-flat";
+          const sign = diff > 0 ? "+" : "";
+          const style = isTotal ? ' style="background:#f8fafc;font-weight:700"' : "";
+          return `<tr${style}>
+            <td><strong>${esc(r.chu_de)}</strong></td>
+            <td class="num">${FMT_INT.format(r.so_y_kien_1)}</td>
+            <td class="num">${FMT_DEC1.format((r.ti_le_1 || {})[negL] || 0)}%</td>
+            <td class="num">${FMT_DEC1.format((r.ti_le_1 || {})[posL] || 0)}%</td>
+            <td class="num">${FMT_INT.format(r.so_y_kien_2)}</td>
+            <td class="num">${FMT_DEC1.format((r.ti_le_2 || {})[negL] || 0)}%</td>
+            <td class="num">${FMT_DEC1.format((r.ti_le_2 || {})[posL] || 0)}%</td>
+            <td class="num ${diffCls}">${sign}${FMT_DEC1.format(diff)} điểm %</td>
+          </tr>`;
+        })
+        .join("");
+
+      const newList = d.van_de_moi_xuat_hien || [];
+      const box = $("cmp-new-issues");
+      if (!newList.length) {
+        box.innerHTML = `<div class="muted">Không có cụm vấn đề mới nổi bật nào ở phiên sau so với phiên trước.</div>`;
+      } else {
+        box.innerHTML = newList
+          .map((it) => {
+            const quote = (it.cau_tieu_bieu && it.cau_tieu_bieu[0]) ? `<div class="muted" style="margin-top:4px;font-size:12.5px">“${esc(it.cau_tieu_bieu[0].y_kien)}”</div>` : "";
+            return `<div class="issue-item">
+              <div class="issue-head">
+                <div><span class="chip chip-acc" style="margin-right:6px">${esc(it.chu_de)}</span><span class="issue-term">${esc(it.hien_thi)}</span></div>
+                <span class="chip chip-neg">${FMT_INT.format(it.so_luot_nhac)} lượt · ${FMT_DEC1.format(it.ti_le_phan_tram)}%</span>
+              </div>
+              ${quote}
+            </div>`;
+          })
+          .join("");
+      }
+    } catch (e) {
+      showErr("cmp-err", e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   /* ================== BÁO CÁO (F5) ================== */
   function renderReportsView() {
     if (!state.analysisId || !state.dashboard) {
@@ -1779,6 +1880,9 @@
     });
     if ($("btn-issues-filter")) {
       $("btn-issues-filter").addEventListener("click", () => switchView("dashboard"));
+    }
+    if ($("btn-run-compare")) {
+      $("btn-run-compare").addEventListener("click", runCompare);
     }
     if ($("btn-toggle-alerts")) {
       $("btn-toggle-alerts").addEventListener("click", () => {

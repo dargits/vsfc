@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from app.api.auth import get_current_user
-from app.services.analysis import AnalysisStore, LOW_CONF_LABEL, build_units_df, compute_dashboard, is_unaccented_text
+from app.services.analysis import AnalysisStore, LOW_CONF_LABEL, build_units_df, compare_analyses, compute_dashboard, is_unaccented_text
 from app.services.config_store import get_runtime_config, is_demo_mode
 from app.services.gsheets import fetch_google_sheet_csv
 from app.services.io_files import ALL_ROLES, build_template_xlsx, guess_columns, read_tabular_bytes
@@ -51,6 +51,27 @@ def download_template_xlsx():
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="mau_khao_sat.xlsx"'},
     )
+
+
+@router.get("/compare")
+def compare_two_analyses(
+    id1: str = Query(..., min_length=1),
+    id2: str = Query(..., min_length=1),
+    min_count: int = Query(default=3, ge=1, le=50),
+):
+    """So sánh 2 phiên phân tích đã hoàn thành."""
+    if id1 == id2:
+        raise HTTPException(400, "Vui lòng chọn 2 phiên phân tích khác nhau để so sánh.")
+    store = get_store()
+    d1 = store.get_data(id1)
+    d2 = store.get_data(id2)
+    if not d1 or not d2:
+        raise HTTPException(404, "Không tìm thấy một trong hai phiên phân tích đã chọn.")
+    meta1, rows1, _ = d1
+    meta2, rows2, _ = d2
+    if meta1["trang_thai"] != "hoan_thanh" or meta2["trang_thai"] != "hoan_thanh":
+        raise HTTPException(409, "Chỉ có thể so sánh các phiên phân tích đã hoàn thành.")
+    return compare_analyses(meta1, rows1, meta2, rows2, min_count=min_count)
 
 
 @router.get("")

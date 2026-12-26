@@ -861,6 +861,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .chip-neu { background: var(--neu-soft); color: #54626e; border: 1px solid #dce2e8; }
 .chip-pos { background: var(--pos-soft); color: var(--pos); border: 1px solid #bfe3cd; }
 .chip-acc { background: var(--acc-soft); color: var(--acc); border: 1px solid #c6dcf2; }
+.diff-up { color: var(--neg); font-weight: 700; }
+.diff-down { color: var(--pos); font-weight: 700; }
+.diff-flat { color: var(--muted); font-weight: 600; }
 
 /* Data Tables (scoped properly!) */
 .table-wrap {

@@ -45,6 +45,10 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         Vấn đề nổi bật
       </button>
+      <button type="button" class="nav-btn" data-view="compare">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        So sánh phiên
+      </button>
       <button type="button" class="nav-btn" data-view="reports">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         Báo cáo
@@ -489,6 +493,68 @@
             <div id="issues-err" class="err-box hidden" role="alert"></div>
           </div>
           <div class="issue-topic-grid" id="issues-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== SO SÁNH 2 PHIÊN PHÂN TÍCH ==================== -->
+      <section id="view-compare" class="view-section hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">So sánh 2 phiên phân tích</h3>
+              <div class="muted">Chọn phiên trước (A) và phiên sau (B) để xem biến động tỉ lệ cảm xúc theo chủ đề và các cụm vấn đề mới phát sinh.</div>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-run-compare">So sánh</button>
+          </div>
+          <div class="grid-2">
+            <div class="field"><label for="cmp-id1">Phiên trước (A)</label><select id="cmp-id1"></select></div>
+            <div class="field"><label for="cmp-id2">Phiên sau (B)</label><select id="cmp-id2"></select></div>
+          </div>
+          <div id="cmp-err" class="err-box hidden" role="alert"></div>
+        </div>
+
+        <div id="cmp-empty" class="empty-state hidden">
+          <h3>Cần tối thiểu 2 phiên phân tích đã hoàn thành</h3>
+          <p>Hãy tải thêm ít nhất một tệp khảo sát khác để so sánh biến động giữa hai đợt khảo sát.</p>
+          <button type="button" class="btn btn-primary" data-go-upload>Tải tệp khảo sát</button>
+        </div>
+
+        <div id="cmp-result" class="hidden">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">So sánh tỉ lệ cảm xúc theo chủ đề</h3>
+                <div class="muted" id="cmp-meta"></div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Chủ đề</th>
+                    <th class="num">Phiên A (SL)</th>
+                    <th class="num">Tiêu cực A</th>
+                    <th class="num">Tích cực A</th>
+                    <th class="num">Phiên B (SL)</th>
+                    <th class="num">Tiêu cực B</th>
+                    <th class="num">Tích cực B</th>
+                    <th class="num">Chênh lệch Tiêu cực (B − A)</th>
+                  </tr>
+                </thead>
+                <tbody id="cmp-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Cụm vấn đề mới xuất hiện ở phiên sau (B)</h3>
+                <div class="muted">Các cụm từ tiêu cực nổi bật có mặt trong phiên B nhưng chưa xuất hiện ở top vấn đề của phiên A.</div>
+              </div>
+            </div>
+            <div id="cmp-new-issues"></div>
+          </div>
         </div>
       </section>
 

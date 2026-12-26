@@ -104,6 +104,8 @@ window.API = (function () {
       }),
     deleteOwnAnalysis: (id) =>
       request(`/api/analyses/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    compareAnalyses: (id1, id2) =>
+      request(`/api/analyses/compare${buildQuery({ id1, id2 })}`),
     listForms: () => request("/api/forms"),
     createForm: (payload) =>
       request("/api/forms", {
