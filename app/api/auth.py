@@ -35,6 +35,11 @@ def _resolve_redirect_uri(request: Request) -> str:
 
 
 def _is_https(request: Request) -> bool:
+    force = os.environ.get("COOKIE_SECURE", "").strip().lower()
+    if force in ("1", "true", "yes"):
+        return True
+    if force in ("0", "false", "no"):
+        return False
     proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
     return proto == "https"
 

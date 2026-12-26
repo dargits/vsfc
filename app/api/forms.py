@@ -29,6 +29,7 @@ from app.services.forms import (
     update_form,
 )
 from app.services.io_files import read_tabular_bytes
+from app.services.ratelimit import enforce_rate_limit
 
 router = APIRouter(prefix="/api/forms", tags=["Biểu mẫu khảo sát"])
 
@@ -85,6 +86,7 @@ class FormUpdateIn(BaseModel):
 
 class FormSubmitIn(BaseModel):
     answers: dict[str, Any]
+    website: str = ""  # trường honeypot chống bot (người thật để trống)
 
 
 # ==================== QUẢN LÝ FORM (ADMIN / GIẢNG VIÊN) ====================
@@ -243,6 +245,9 @@ def api_get_public_form(slug: str):
 
 @router.post("/public/{slug}/submit")
 def api_submit_public_form(slug: str, body: FormSubmitIn, request: Request):
+    enforce_rate_limit(request, "form_submit", 10)
+    if (body.website or "").strip():
+        raise HTTPException(400, "Yêu cầu không hợp lệ.")
     user = get_current_user(request)
     try:
         res = submit_form_response(

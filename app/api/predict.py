@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import time
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.services.explain import explain_sentence
+from app.services.ratelimit import enforce_rate_limit
 from app.services.splitting import analyze_clauses
 
 router = APIRouter(prefix="/api", tags=["Dự đoán"])
+MAX_API_CHARS = 1000
 
 
 class PredictRequest(BaseModel):
@@ -18,9 +20,15 @@ class PredictRequest(BaseModel):
 
 
 @router.post("/predict")
-def api_predict(body: PredictRequest):
+def api_predict(body: PredictRequest, request: Request):
     from app.main import check_text, get_predictor
 
+    enforce_rate_limit(request, "predict", 30)
+    if len((body.text or "").strip()) > MAX_API_CHARS:
+        raise HTTPException(
+            400,
+            f"Câu phản hồi vượt quá giới hạn {MAX_API_CHARS} ký tự. Vui lòng rút gọn trước khi phân tích.",
+        )
     text, warn = check_text(body.text)
     pred = get_predictor()
     t0 = time.perf_counter()

@@ -16,6 +16,7 @@ from app.services.config_store import get_runtime_config
 from app.services.gsheets import fetch_google_sheet_csv
 from app.services.io_files import ALL_ROLES, guess_columns, read_tabular_bytes
 from app.services.issues import mine_issues_and_strengths
+from app.services.ratelimit import enforce_rate_limit
 from app.services.review import apply_corrections_to_df, load_corrections_map
 
 router = APIRouter(prefix="/api/analyses", tags=["Phân tích khảo sát"])
@@ -104,6 +105,7 @@ async def create_analysis(
     """Tải tệp CSV/XLSX kèm ánh xạ cột và khởi chạy tác vụ phân tích nền; trả về `id` ngay."""
     from app.main import get_predictor
 
+    enforce_rate_limit(request, "upload", 5)
     raw = await file.read()
     max_mb = float(os.environ.get("MAX_FILE_MB", 5))
     if len(raw) > max_mb * 1024 * 1024:
@@ -194,6 +196,7 @@ def create_gsheet_analysis(body: GSheetAnalysisIn, request: Request):
     """F7 – Tải CSV từ Google Sheet công khai và khởi chạy tác vụ phân tích nền."""
     from app.main import get_predictor
 
+    enforce_rate_limit(request, "upload", 5)
     try:
         raw, fname = fetch_google_sheet_csv(body.url)
         df = read_tabular_bytes(raw, fname)

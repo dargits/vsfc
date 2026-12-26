@@ -48,6 +48,9 @@
       <div id="f-meta" class="meta"></div>
     </div>
     <div id="q-container"></div>
+    <div style="position:absolute;left:-9999px;opacity:0;pointer-events:none" aria-hidden="true">
+      <label>Website<input type="text" id="hp-website" name="website" tabindex="-1" autocomplete="off"></label>
+    </div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
       <a href="/" class="muted" style="text-decoration:none">← Về trang hệ thống</a>
       <button type="submit" class="btn" id="btn-submit">Gửi phản hồi</button>
@@ -163,7 +166,7 @@
       const r = await fetch(`/api/forms/public/${encodeURIComponent(slug)}/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers }),
+        body: JSON.stringify({ answers, website: ($("hp-website") ? $("hp-website").value : "") }),
       });
       const data = await r.json();
       if (!r.ok) {

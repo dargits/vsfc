@@ -14,7 +14,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 import pandas as pd
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -28,6 +28,7 @@ from .api.predict import router as predict_router
 from .api.reports import router as reports_router
 from .api.review import router as review_router
 from .services.db import init_db
+from .services.ratelimit import enforce_rate_limit
 
 MAX_CHARS = 1000          # câu dài hơn vẫn xử lý nhưng có cảnh báo (mô hình chỉ đọc tối đa 96 token)
 MAX_FILE_MB = float(os.environ.get("MAX_FILE_MB", 5))
@@ -108,7 +109,8 @@ def health():
 
 
 @app.post("/predict")
-def predict(body: TextIn):
+def predict(body: TextIn, request: Request):
+    enforce_rate_limit(request, "predict", 30)
     text, warn = check_text(body.text)
     t0 = time.perf_counter()
     r = get_predictor().predict([text])[0]
@@ -129,7 +131,8 @@ def read_csv_any(raw: bytes) -> pd.DataFrame:
 
 
 @app.post("/predict-file")
-async def predict_file(file: UploadFile = File(...), column: str = Form("")):
+async def predict_file(request: Request, file: UploadFile = File(...), column: str = Form("")):
+    enforce_rate_limit(request, "upload", 5)
     name = (file.filename or "").lower()
     if not name.endswith(".csv"):
         raise HTTPException(400, "Chỉ nhận tệp .csv. Trong Excel chọn Lưu dưới dạng → CSV UTF-8.")

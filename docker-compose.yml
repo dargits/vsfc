@@ -24,6 +24,8 @@ services:
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-hwsmoew@gmail.com}
       SESSION_SECRET: ${SESSION_SECRET:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      DEMO_MODE: ${DEMO_MODE:-0}
     volumes:
       - ./models:/srv/models:ro
       - ./storage:/srv/storage
