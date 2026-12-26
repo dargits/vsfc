@@ -180,6 +180,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-weight: 700;
 }
 .nav-btn.active svg { color: var(--acc); }
+.nav-btn.locked {
+  color: var(--muted);
+  opacity: 0.78;
+}
+.nav-btn .nav-lock {
+  margin-left: auto;
+  color: var(--muted);
+  flex-shrink: 0;
+}
 
 .history-box {
   margin-top: auto;

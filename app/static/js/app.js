@@ -128,6 +128,14 @@
   }
 
   function switchView(view) {
+    if (view === "forms" && !state.auth.co_the_tao_form) {
+      toast(state.auth.da_dang_nhap ? "Chỉ tài khoản Quản trị hoặc Giảng viên mới dùng được Biểu mẫu khảo sát." : "Đăng nhập để dùng Biểu mẫu khảo sát.", "info");
+      return;
+    }
+    if (view === "admin" && !state.auth.la_admin) {
+      toast(state.auth.da_dang_nhap ? "Chỉ tài khoản Quản trị mới dùng được mục Quản trị." : "Đăng nhập để dùng Quản trị.", "info");
+      return;
+    }
     state.view = view;
     $("topbar-title").textContent = VIEW_TITLES[view] || "Tổng quan";
     document.querySelectorAll(".nav-btn").forEach((b) => {
@@ -1210,12 +1218,25 @@
 
   function renderAuthUI() {
     const box = $("auth-box");
-    const adminNav = $("nav-admin-group");
-    const formsNav = $("nav-forms-group");
+    const formsBtn = $("nav-btn-forms");
+    const adminBtn = $("nav-btn-admin");
+    const lockForms = $("lock-forms");
+    const lockAdmin = $("lock-admin");
     const demoBanner = $("demo-mode-banner");
     if (demoBanner) demoBanner.classList.toggle("hidden", !state.auth.demo_mode);
-    if (adminNav) adminNav.classList.toggle("hidden", !state.auth.la_admin);
-    if (formsNav) formsNav.classList.toggle("hidden", !state.auth.co_the_tao_form);
+
+    const canForms = !!state.auth.co_the_tao_form;
+    const canAdmin = !!state.auth.la_admin;
+    if (formsBtn) {
+      formsBtn.classList.toggle("locked", !canForms);
+      formsBtn.title = canForms ? "Biểu mẫu khảo sát" : "Đăng nhập để dùng";
+    }
+    if (lockForms) lockForms.classList.toggle("hidden", canForms);
+    if (adminBtn) {
+      adminBtn.classList.toggle("locked", !canAdmin);
+      adminBtn.title = canAdmin ? "Quản trị" : "Đăng nhập để dùng";
+    }
+    if (lockAdmin) lockAdmin.classList.toggle("hidden", canAdmin);
     if (!box) return;
 
     if (state.auth.da_dang_nhap && state.auth.user) {
