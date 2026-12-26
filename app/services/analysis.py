@@ -284,6 +284,71 @@ def compute_alerts(
     return alerts
 
 
+def _fmt_vi_int(n: int) -> str:
+    return f"{int(n):,}".replace(",", ".")
+
+
+def _fmt_vi_pct(val: float) -> str:
+    return f"{float(val):.1f}%".replace(".", ",")
+
+
+def build_auto_summary(
+    units: pd.DataFrame,
+    tong_quan: dict,
+    theo_chu_de: dict,
+    canh_bao: list[dict],
+) -> str:
+    """Sinh câu tóm tắt tự động theo mẫu từ số liệu (không dùng LLM), cập nhật theo bộ lọc."""
+    total = int(tong_quan.get("so_y_kien", 0))
+    if total == 0:
+        return "Chưa có phản hồi nào phù hợp với bộ lọc hiện tại."
+
+    from app.services.issues import mine_issues_and_strengths
+
+    unit_lbl = "ý (sau tách câu)" if tong_quan.get("che_do") == "y" else "phản hồi"
+    neg_cnt = int((tong_quan.get("cam_xuc_dem") or {}).get(NEG_LABEL, 0))
+    neg_pct = float((tong_quan.get("cam_xuc_ti_le") or {}).get(NEG_LABEL, 0.0))
+
+    parts = [
+        f"Trong phạm vi hiện tại có {_fmt_vi_int(total)} {unit_lbl}, tỉ lệ tiêu cực là {_fmt_vi_pct(neg_pct)} ({_fmt_vi_int(neg_cnt)} ý kiến)."
+    ]
+
+    # Chủ đề có nhiều phản hồi tiêu cực nhất + 2-3 cụm từ nổi bật từ F2
+    topic_negs = [(cd, int((theo_chu_de.get(cd) or {}).get(NEG_LABEL, 0))) for cd in LABELS["chu_de"]]
+    top_topic, top_neg = max(topic_negs, key=lambda x: x[1])
+    if top_neg > 0:
+        phrases: list[str] = []
+        if not units.empty and "sau_tien_xu_ly" in units.columns:
+            mined = mine_issues_and_strengths(units, min_count=3, top_k=3)
+            items = (mined.get("van_de_noi_bat") or {}).get(top_topic) or []
+            if not items:
+                mined = mine_issues_and_strengths(units, min_count=2, top_k=3)
+                items = (mined.get("van_de_noi_bat") or {}).get(top_topic) or []
+            phrases = [f"“{it['hien_thi']}”" for it in items[:3]]
+        if phrases:
+            parts.append(
+                f"Chủ đề có nhiều phản hồi tiêu cực nhất là {top_topic} ({_fmt_vi_int(top_neg)} ý kiến), nổi bật với các cụm từ: {', '.join(phrases)}."
+            )
+        else:
+            parts.append(
+                f"Chủ đề có nhiều phản hồi tiêu cực nhất là {top_topic} ({_fmt_vi_int(top_neg)} ý kiến)."
+            )
+
+    # Cảnh báo tăng đột biến mạnh nhất nếu có
+    spikes = [a for a in (canh_bao or []) if a.get("loai_canh_bao") == "tang_dot_bien"]
+    if spikes:
+        spikes.sort(key=lambda a: (-float(a.get("muc_tang_diem_pt", 0.0)), -int(a.get("so_y_kien", 0))))
+        top_spike = spikes[0]
+        delta_str = f"{float(top_spike.get('muc_tang_diem_pt', 0.0)):.1f}".replace(".", ",")
+        parts.append(
+            f"Cảnh báo tăng đột biến mạnh nhất: {top_spike['loai_doi_tuong']} {top_spike['ten']} "
+            f"tăng +{delta_str} điểm % tiêu cực (từ {top_spike.get('ky_truoc', '')} lên {top_spike.get('ky_sau', '')}, "
+            f"căn cứ {_fmt_vi_int(top_spike.get('so_y_kien', 0))} ý kiến)."
+        )
+
+    return " ".join(parts)
+
+
 def compute_dashboard(
     rows_df: pd.DataFrame,
     clauses: list[dict],
@@ -331,6 +396,20 @@ def compute_dashboard(
         so_can_xem_lai = 0
         so_khong_dau = 0
 
+    tong_quan = {
+        "so_dong": int(meta.get("so_dong", len(rows_df))),
+        "so_dong_hop_le": int(meta.get("so_dong_hop_le", len(valid_base))),
+        "so_dong_bo_qua": int(meta.get("so_dong_bo_qua", len(rows_df) - len(valid_base))),
+        "so_y_kien": total_units,
+        "so_cau_nhieu_y": so_cau_nhieu_y,
+        "so_can_xem_lai": so_can_xem_lai,
+        "so_khong_dau": so_khong_dau,
+        "che_do": che_do,
+        "cam_xuc_dem": cx_counts,
+        "cam_xuc_ti_le": cx_pcts,
+    }
+    canh_bao = compute_alerts(units, min_n_val, neg_thr, delta_thr)
+
     return {
         "id": meta["id"],
         "ten_tep": meta.get("ten_tep", ""),
@@ -348,23 +427,13 @@ def compute_dashboard(
             "muc_tang_diem_pt_canh_bao": delta_thr,
             "nguong_tin_cay": low_conf_thr,
         },
-        "tong_quan": {
-            "so_dong": int(meta.get("so_dong", len(rows_df))),
-            "so_dong_hop_le": int(meta.get("so_dong_hop_le", len(valid_base))),
-            "so_dong_bo_qua": int(meta.get("so_dong_bo_qua", len(rows_df) - len(valid_base))),
-            "so_y_kien": total_units,
-            "so_cau_nhieu_y": so_cau_nhieu_y,
-            "so_can_xem_lai": so_can_xem_lai,
-            "so_khong_dau": so_khong_dau,
-            "che_do": che_do,
-            "cam_xuc_dem": cx_counts,
-            "cam_xuc_ti_le": cx_pcts,
-        },
+        "tong_quan": tong_quan,
+        "tom_tat_tu_dong": build_auto_summary(units, tong_quan, theo_chu_de, canh_bao),
         "theo_chu_de": theo_chu_de,
         "xep_hang_giang_vien": compute_rankings(units, "giang_vien", min_n_val),
         "xep_hang_hoc_phan": compute_rankings(units, "hoc_phan", min_n_val),
         "xu_huong_hoc_ky": compute_semester_trend(units),
-        "canh_bao": compute_alerts(units, min_n_val, neg_thr, delta_thr),
+        "canh_bao": canh_bao,
     }
 
 

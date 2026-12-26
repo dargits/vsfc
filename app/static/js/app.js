@@ -446,6 +446,13 @@
     const fixedNote = d.tong_quan.so_dong_da_sua ? ` · Đã áp dụng ${FMT_INT.format(d.tong_quan.so_dong_da_sua)} bản sửa nhãn` : "";
     $("dash-file-meta").textContent = `${d.ten_tep} · Phân tích lúc ${formatDate(d.thoi_gian_tao)} (${FMT_DEC1.format(d.thoi_gian_giay)} giây)${fixedNote}`;
 
+    const sumBox = $("dash-auto-summary");
+    if (sumBox && $("dash-auto-summary-text")) {
+      const txt = d.tom_tat_tu_dong || "";
+      $("dash-auto-summary-text").textContent = txt;
+      sumBox.classList.toggle("hidden", !txt);
+    }
+
     syncFilterControls(d.bo_loc_tuy_chon);
 
     const tq = d.tong_quan;
