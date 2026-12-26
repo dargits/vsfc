@@ -17,7 +17,10 @@ So sánh ba hướng tiếp cận trên bộ dữ liệu UIT-VSFC (16.175 câu):
 - **Tách câu nhiều ý**: tách câu tương phản (`nhưng`, `tuy nhiên`, `;`, dấu `,` khi hai vế ≥ 3 từ), phân loại từng vế, cho phép đếm **theo câu** hoặc **theo ý**.
 - **Giải thích dự đoán (Occlusion)**: tô màu mức độ ảnh hưởng từng từ đã tách cho cả PhoBERT và SVM, hỗ trợ từng câu và từng dòng trong bảng kết quả.
 - **Xuất báo cáo Word (.docx) & CSV (UTF-8 BOM)**: báo cáo font Times New Roman gồm 6 mục kèm biểu đồ `matplotlib` đồng bộ bảng màu.
-- **Dữ liệu minh họa**: `scripts/tao_du_lieu_demo.py` sinh 1.500 dòng có xu hướng rõ ràng (seed cố định) và nút dùng thử ngay trên giao diện.
+- **Dữ liệu minh họa & Chế độ demo (`DEMO_MODE=1`)**: `scripts/tao_du_lieu_demo.py` sinh 1.500 dòng có xu hướng rõ ràng (seed cố định); chế độ demo chỉ đọc không cần đăng nhập.
+- **Tài khoản Google OAuth2, Phân quyền & Biểu mẫu khảo sát**: lưu trên SQLite (`DATA_DIR/vsfc.db`), lịch sử riêng từng tài khoản, vai trò `admin`/`giang_vien`/`user`, tạo biểu mẫu giống Google Form (xuất CSV, nhập file, phân tích AI trực tiếp) và bảng theo dõi sức khỏe máy chủ cho Admin.
+- **Độ tin cậy thấp (`NGUONG_TIN_CAY`) & Trang "Về mô hình"**: tự gắn nhãn *"Cần xem lại"* khi xác suất thấp, đếm riêng câu không dấu trên dashboard; đọc `models/thong_tin_mo_hinh.json` vẽ F1 từng lớp và ma trận nhầm lẫn bằng Chart.js nội bộ.
+- **Lưu trữ bền vững & Bảo mật**: gom toàn bộ dữ liệu vào `DATA_DIR` (`./storage:/srv/storage`), script sao lưu `scripts/sao_luu.sh`, giới hạn tần suất theo IP (HTTP 429), honeypot chống bot và cookie phiên `HttpOnly/Secure/SameSite=Lax`.
 
 Chi tiết thuật toán và giới hạn: xem [docs/CHUC_NANG.md](docs/CHUC_NANG.md).
 

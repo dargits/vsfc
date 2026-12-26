@@ -71,9 +71,20 @@ Hệ thống được tổ chức theo hướng tách biệt rõ tầng giao di�
 - Tự phát hiện trường hợp sheet chưa chia sẻ công khai (HTTP 401/403, chuyển hướng sang trang đăng nhập `accounts.google.com` hoặc nội dung trả về là HTML) để báo lỗi tiếng Việt rõ ràng. Đây là ngoại lệ duy nhất gọi mạng ra ngoài.
 
 ### F8. Hàng đợi duyệt & Lưu bản sửa nhãn (`app/services/review.py`)
-- Liệt kê các câu cần ưu tiên kiểm tra: câu có độ tin cậy cảm xúc hoặc chủ đề thấp (`< REVIEW_LOW_CONF`, mặc định `0,6`) hoặc câu tiêu cực mạnh (`>= REVIEW_STRONG_NEG`, mặc định `0,85`).
-- Cho phép cán bộ khảo sát sửa lại nhãn cảm xúc/chủ đề trực tiếp trên giao diện; lưu bản sửa vào `CORRECTIONS_PATH` (mặc định `outputs/corrections.csv`, UTF-8 BOM) kèm nhãn mô hình, nhãn sửa và thời gian để tích lũy dữ liệu huấn luyện lại sau này.
-- Trên **Tổng quan**, tùy chọn **"Dùng nhãn đã sửa"** (`dung_nhan_da_sua=true`) áp dụng các bản sửa lên toàn bộ thống kê dashboard, vấn đề nổi bật và báo cáo Word/CSV.
+- Liệt kê các câu cần ưu tiên kiểm tra: câu có độ tin cậy cảm xúc hoặc chủ đề thấp (`< NGUONG_TIN_CAY`, mặc định `0,6`, cấu hình được trong Admin) hoặc câu tiêu cực mạnh (`>= REVIEW_STRONG_NEG`, mặc định `0,85`).
+- Các câu có xác suất lớn nhất `< NGUONG_TIN_CAY` được gắn nhãn **`Cần xem lại`**, tự động đưa vào hàng đợi duyệt và đếm riêng trên dashboard (kèm đếm riêng **câu không dấu**).
+- Lưu bản sửa vào `<DATA_DIR>/corrections.csv` (UTF-8 BOM) và hỗ trợ tùy chọn **"Dùng nhãn đã sửa"** trên Dashboard, Vấn đề nổi bật và Báo cáo Word/CSV.
+
+### F9. Lưu trữ bền vững, Bảo mật, Phân quyền, Biểu mẫu & Trang Về mô hình
+- **Lưu trữ bền vững (`app/services/storage.py`)**: Mọi dữ liệu ghi ra đĩa được gom về một thư mục duy nhất `DATA_DIR` (mặc định `./storage`, mount `./storage:/srv/storage` trong `docker-compose.yml`): `analyses/<id>/` (phiên phân tích), `vsfc.db` (CSDL SQLite gồm `users`, `analyses`, `forms`, `form_questions`, `form_responses`), `corrections.csv` và `system_config.json`. Kèm `scripts/sao_luu.sh` nén sao lưu theo ngày giờ.
+- **Bảo mật (`app/services/ratelimit.py`, `app/api/auth.py`, `app/api/admin.py`)**:
+  - Đăng nhập Google OAuth2; cookie phiên đặt cờ `HttpOnly`, `Secure` (HTTPS / `COOKIE_SECURE=1`), `SameSite=Lax`.
+  - Phân quyền 3 vai trò (`admin`, `giang_vien`, `user`); mọi endpoint `/api/admin/*` bắt buộc vai trò `admin` (`401`/`403`).
+  - Giới hạn tần suất theo IP trong bộ nhớ: `/predict` & `/api/predict` (30 lần/phút), `/predict-file` & `/api/analyses` (5 lần/phút), `/api/forms/public/{slug}/submit` (10 lần/phút) — vượt trả HTTP `429`.
+  - Giới hạn độ dài 1.000 ký tự trên `/api/predict`; biểu mẫu công khai có trường honeypot chống bot.
+- **Chế độ demo (`DEMO_MODE=1`)**: Cho phép xem **Tổng quan**, **Phân tích một câu**, **Vấn đề nổi bật**, **Báo cáo** với dữ liệu minh họa không cần đăng nhập (chỉ đọc, chặn sửa/xóa) và hiện banner *"Chế độ demo"*.
+- **Tiền xử lý `ABBREV_V2` (`ABBREV_VERSION=v2`)**: Mở rộng từ điển viết tắt GenZ/sinh viên (giữ nguyên `ABBREV` v1, không thêm `"đt"`, quy tắc `\d+p → phút`).
+- **Trang "Về mô hình" (`/api/model-info`)**: Đọc `models/thong_tin_mo_hinh.json`, hiển thị Accuracy/Macro-F1, biểu đồ F1 từng lớp & ma trận nhầm lẫn bằng Chart.js nội bộ, dữ liệu/ngày huấn luyện và mục "Giới hạn đã biết".
 
 ---
 
