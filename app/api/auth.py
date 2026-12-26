@@ -20,6 +20,7 @@ from app.services.auth import (
     sign_token,
     verify_token,
 )
+from app.services.config_store import is_demo_mode
 from app.services.db import upsert_user_login
 
 router = APIRouter(prefix="/api/auth", tags=["Xác thực"])
@@ -69,6 +70,7 @@ def auth_me(request: Request):
         "role": role,
         "la_admin": role == "admin",
         "co_the_tao_form": role in ("admin", "giang_vien"),
+        "demo_mode": is_demo_mode(),
         "oauth_san_sang": oauth_configured(),
         "redirect_uri_goi_y": _resolve_redirect_uri(request),
         "user": user,

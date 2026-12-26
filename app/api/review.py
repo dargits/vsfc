@@ -4,11 +4,13 @@ from __future__ import annotations
 import io
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.api.analyses import get_store
+from app.api.auth import get_current_user
+from app.services.config_store import is_demo_mode
 from app.services.review import (
     CORRECTIONS_COLUMNS,
     build_review_queue,
@@ -57,7 +59,10 @@ def get_review_queue(
 
 
 @router.post("/review/corrections")
-def create_correction(body: CorrectionIn):
+def create_correction(body: CorrectionIn, request: Request):
+    user = get_current_user(request)
+    if is_demo_mode() and not (user and user.get("la_admin")):
+        raise HTTPException(403, "Hệ thống đang ở chế độ demo (chỉ đọc), không cho phép sửa nhãn.")
     try:
         rec = save_correction(
             y_kien=body.y_kien,

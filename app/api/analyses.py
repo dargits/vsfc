@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from app.api.auth import get_current_user
 from app.services.analysis import AnalysisStore, build_units_df, compute_dashboard
-from app.services.config_store import get_runtime_config
+from app.services.config_store import get_runtime_config, is_demo_mode
 from app.services.gsheets import fetch_google_sheet_csv
 from app.services.io_files import ALL_ROLES, guess_columns, read_tabular_bytes
 from app.services.issues import mine_issues_and_strengths
@@ -55,11 +55,13 @@ def list_analyses(request: Request):
 @router.delete("/{aid}")
 def delete_own_analysis(aid: str, request: Request):
     """Cho phép chủ sở hữu (hoặc Admin) xóa một phiên phân tích khỏi lịch sử của mình."""
+    user = get_current_user(request)
+    if is_demo_mode() and not (user and user.get("la_admin")):
+        raise HTTPException(403, "Hệ thống đang ở chế độ demo (chỉ đọc), không cho phép xóa dữ liệu.")
     store = get_store()
     st = store.get_status(aid)
     if not st:
         raise HTTPException(404, "Không tìm thấy phiên phân tích.")
-    user = get_current_user(request)
     owner = str(st.get("owner_email") or "").strip().lower()
     if owner:
         if not user or (user["email"] != owner and not user["la_admin"]):

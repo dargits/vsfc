@@ -27,6 +27,7 @@ from .api.forms import router as forms_router
 from .api.predict import router as predict_router
 from .api.reports import router as reports_router
 from .api.review import router as review_router
+from .services.config_store import is_demo_mode
 from .services.db import init_db
 from .services.ratelimit import enforce_rate_limit
 
@@ -105,7 +106,7 @@ def public_form_page(slug: str):
 
 @app.get("/health")
 def health():
-    return {"trang_thai": "sẵn sàng", "mo_hinh": get_predictor().info()}
+    return {"trang_thai": "sẵn sàng", "mo_hinh": get_predictor().info(), "demo_mode": is_demo_mode()}
 
 
 @app.post("/predict")

@@ -208,12 +208,13 @@
             ? `Chờ lượt (#${item.vi_tri_hang_doi || 1})`
             : `Đang chạy (${FMT_DEC1.format(item.tien_do)}%)`;
         const busy = item.trang_thai === "dang_xu_ly" || item.trang_thai === "dang_cho";
+        const readOnlyDemo = state.auth.demo_mode && !state.auth.la_admin;
         return `<div class="history-row">
           <button class="history-item ${active}" data-aid="${esc(item.id)}" title="${esc(item.ten_tep)}">
             <span class="h-name"><span class="status-dot ${dotCls}"></span>${esc(item.ten_tep)}</span>
             <span class="h-meta">${st}</span>
           </button>
-          ${busy ? "" : `<button type="button" class="history-del" data-del-aid="${esc(item.id)}" title="Xóa phiên này khỏi lịch sử" aria-label="Xóa phiên">×</button>`}
+          ${busy || readOnlyDemo ? "" : `<button type="button" class="history-del" data-del-aid="${esc(item.id)}" title="Xóa phiên này khỏi lịch sử" aria-label="Xóa phiên">×</button>`}
         </div>`;
       })
       .join("");
@@ -1141,6 +1142,8 @@
     const box = $("auth-box");
     const adminNav = $("nav-admin-group");
     const formsNav = $("nav-forms-group");
+    const demoBanner = $("demo-mode-banner");
+    if (demoBanner) demoBanner.classList.toggle("hidden", !state.auth.demo_mode);
     if (adminNav) adminNav.classList.toggle("hidden", !state.auth.la_admin);
     if (formsNav) formsNav.classList.toggle("hidden", !state.auth.co_the_tao_form);
     if (!box) return;

@@ -20,6 +20,11 @@ def get_config_path() -> Path:
     return get_system_config_file()
 
 
+def is_demo_mode() -> bool:
+    """Trả về True khi ứng dụng đang bật biến môi trường DEMO_MODE=1."""
+    return os.environ.get("DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
+
+
 def _env_defaults() -> dict[str, Any]:
     raw_admins = os.environ.get("ADMIN_EMAILS", DEFAULT_ADMIN_EMAIL)
     admins = [e.strip().lower() for e in raw_admins.split(",") if e.strip()]
