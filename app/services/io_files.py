@@ -129,3 +129,45 @@ def guess_columns(df: pd.DataFrame) -> dict[str, str]:
         result["y_kien"] = max(candidates, key=lambda c: df[c].astype(str).str.len().mean())
 
     return result
+
+
+TEMPLATE_COLUMNS = ["Khoa", "Học kỳ", "Giảng viên", "Học phần", "Ý kiến phản hồi"]
+TEMPLATE_SAMPLE_ROWS = [
+    ["CNTT", "HK1 2025-2026", "GV A01", "Cơ sở dữ liệu", "Thầy giảng rất dễ hiểu, ví dụ thực tế và luôn hỗ trợ sinh viên sửa bài tập."],
+    ["CNTT", "HK1 2025-2026", "GV A02", "Mạng máy tính", "Phòng học hơi nóng, máy chiếu bị mờ nên khó nhìn chữ trên bảng."],
+    ["CNTT", "HK2 2025-2026", "GV A01", "Cơ sở dữ liệu", "Môn học hay và hữu ích, tuy nhiên đề thi cuối kỳ hơi dài so với thời gian làm bài."],
+    ["Kinh tế", "HK2 2025-2026", "GV B03", "Kinh tế vi mô", "Cô dạy nhiệt tình, bài giảng rõ ràng nhưng giáo trình cập nhật hơi chậm."],
+    ["Điện - Điện tử", "HK2 2025-2026", "GV C01", "Mạch điện tử", "Phòng thực hành có đầy đủ thiết bị, trợ giảng hướng dẫn rất tận tâm."],
+]
+
+
+def build_template_xlsx() -> bytes:
+    """Sinh tệp mẫu Excel (.xlsx) gồm 5 cột chuẩn và 5 dòng ví dụ."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Mau_khao_sat"
+
+    header_fill = PatternFill(start_color="1F4E79", end_color="1F4E79", fill_type="solid")
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+
+    ws.append(TEMPLATE_COLUMNS)
+    for idx in range(1, len(TEMPLATE_COLUMNS) + 1):
+        cell = ws.cell(row=1, column=idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    for row in TEMPLATE_SAMPLE_ROWS:
+        ws.append(row)
+
+    col_widths = [18, 16, 16, 22, 72]
+    for idx, w in enumerate(col_widths, start=1):
+        col_letter = chr(ord("A") + idx - 1)
+        ws.column_dimensions[col_letter].width = w
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

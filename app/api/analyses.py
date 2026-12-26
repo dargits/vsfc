@@ -8,13 +8,14 @@ import os
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from app.api.auth import get_current_user
 from app.services.analysis import AnalysisStore, LOW_CONF_LABEL, build_units_df, compute_dashboard, is_unaccented_text
 from app.services.config_store import get_runtime_config, is_demo_mode
 from app.services.gsheets import fetch_google_sheet_csv
-from app.services.io_files import ALL_ROLES, guess_columns, read_tabular_bytes
+from app.services.io_files import ALL_ROLES, build_template_xlsx, guess_columns, read_tabular_bytes
 from app.services.issues import mine_issues_and_strengths
 from app.services.ratelimit import enforce_rate_limit
 from app.services.review import apply_corrections_to_df, load_corrections_map
@@ -39,6 +40,17 @@ def _check_upload_limits(raw: bytes, df_len: int) -> None:
         raise HTTPException(400, f"Tệp lớn hơn giới hạn {max_mb:g} MB.")
     if df_len > max_rows:
         raise HTTPException(400, f"Tệp có {df_len} dòng, vượt giới hạn {max_rows} dòng.")
+
+
+@router.get("/template.xlsx")
+def download_template_xlsx():
+    """Tải tệp mẫu Excel (.xlsx) với 5 cột chuẩn và 5 dòng ví dụ."""
+    data = build_template_xlsx()
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="mau_khao_sat.xlsx"'},
+    )
 
 
 @router.get("")
