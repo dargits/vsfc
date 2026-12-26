@@ -10,12 +10,14 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from app.services.storage import get_system_config_file
+
 DEFAULT_ADMIN_EMAIL = "hwsmoew@gmail.com"
 _lock = threading.Lock()
 
 
 def get_config_path() -> Path:
-    return Path(os.environ.get("SYSTEM_CONFIG_PATH", "./outputs/system_config.json"))
+    return get_system_config_file()
 
 
 def _env_defaults() -> dict[str, Any]:

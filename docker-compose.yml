@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     environment:
       MODELS_DIR: /srv/models
-      RESULTS_DIR: /srv/outputs/analyses
+      DATA_DIR: /srv/storage
       MODEL_CAM_XUC: ${MODEL_CAM_XUC:-}
       MODEL_CHU_DE: ${MODEL_CHU_DE:-}
       ABBREV_VERSION: ${ABBREV_VERSION:-v2}
@@ -16,9 +16,7 @@ services:
       ALERT_NEG_PCT: ${ALERT_NEG_PCT:-40}
       ALERT_DELTA_PP: ${ALERT_DELTA_PP:-15}
       BATCH_SIZE: ${BATCH_SIZE:-48}
-      CORRECTIONS_PATH: /srv/outputs/corrections.csv
-      SYSTEM_CONFIG_PATH: /srv/outputs/system_config.json
-      DB_PATH: /srv/outputs/vsfc.db
+      NGUONG_TIN_CAY: ${NGUONG_TIN_CAY:-0.6}
       REVIEW_LOW_CONF: ${REVIEW_LOW_CONF:-0.6}
       REVIEW_STRONG_NEG: ${REVIEW_STRONG_NEG:-0.85}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -28,7 +26,7 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-}
     volumes:
       - ./models:/srv/models:ro
-      - ./outputs:/srv/outputs
+      - ./storage:/srv/storage
     expose:
       - "8000"
 

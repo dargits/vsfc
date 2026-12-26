@@ -16,8 +16,10 @@ data/*
 !data/README.md
 !data/tu_soan_100_chot.csv
 
-# Kết quả chạy, tệp nén, nhật ký, cấu hình riêng
+# Kết quả chạy, dữ liệu bền vững, sao lưu, tệp nén, nhật ký, cấu hình riêng
 outputs/
+storage/
+backups/
 *.zip
 *.log
 cai_mo_hinh_log.txt

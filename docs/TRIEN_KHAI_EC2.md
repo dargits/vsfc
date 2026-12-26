@@ -84,18 +84,40 @@ docker compose logs -f app       # thấy "Đã nạp mô hình: {...}" là xong
 
 Mở trình duyệt: **http://<IP-công-khai>**.
 
-### Biến môi trường và lưu trữ dữ liệu (`./outputs`)
+### Biến môi trường và lưu trữ dữ liệu bền vững (`DATA_DIR` / `./storage`)
 
-`docker-compose.yml` gắn thêm volume `./outputs:/srv/outputs` để kết quả các lần phân tích không bị mất khi khởi động lại container. Các biến môi trường có thể cấu hình trong `.env`:
+Toàn bộ dữ liệu ghi bởi ứng dụng được gom về một thư mục duy nhất `DATA_DIR` (trong Docker mount `./storage:/srv/storage`), đảm bảo không mất khi chạy `docker compose up -d --build`:
+
+- `storage/analyses/<id>/`: kết quả từng phiên phân tích (`meta.json`, `rows.csv`, `clauses.json`).
+- `storage/vsfc.db`: cơ sở dữ liệu SQLite (người dùng, vai trò, biểu mẫu khảo sát, câu hỏi, câu trả lời, lịch sử).
+- `storage/corrections.csv`: bản sửa nhãn từ hàng đợi duyệt.
+- `storage/system_config.json`: cấu hình động lưu bởi Admin.
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `RESULTS_DIR` | `/srv/outputs/analyses` (local: `./outputs/analyses`) | Thư mục lưu kết quả phân tích (CSV + JSON) |
+| `DATA_DIR` | `/srv/storage` (local: `./storage`) | Thư mục gốc chứa toàn bộ dữ liệu bền vững |
 | `MAX_ANALYSES` | `20` | Số phiên phân tích gần nhất được giữ lại trên đĩa |
 | `MIN_N` | `10` | Số ý kiến tối thiểu để xếp hạng giảng viên/học phần và phát cảnh báo |
 | `ALERT_NEG_PCT` | `40` | Ngưỡng % tiêu cực để cảnh báo |
 | `ALERT_DELTA_PP` | `15` | Ngưỡng tăng điểm % tiêu cực so với học kỳ trước để cảnh báo |
 | `MAX_FILE_MB` / `MAX_ROWS` | `5` / `5000` | Giới hạn kích thước và số dòng mỗi tệp khảo sát |
+
+### Sao lưu dữ liệu hằng ngày bằng cron
+
+Chạy thử sao lưu thủ công:
+
+```bash
+cd ~/vsfc
+bash scripts/sao_luu.sh
+```
+
+Đặt lịch cron chạy hằng ngày lúc 02:00 sáng (giữ lại 14 ngày gần nhất trong `~/vsfc/backups/`):
+
+```bash
+crontab -e
+# Thêm dòng sau:
+0 2 * * * /bin/bash /home/ubuntu/vsfc/scripts/sao_luu.sh >> /home/ubuntu/vsfc/backups/sao_luu.log 2>&1
+```
 
 ## 7. Vận hành
 

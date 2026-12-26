@@ -13,9 +13,10 @@ from pathlib import Path
 import pandas as pd
 
 from app.predictor import LABELS
+from app.services.storage import get_corrections_file
 
-DEFAULT_CORRECTIONS_PATH = Path(os.environ.get("CORRECTIONS_PATH", "./outputs/corrections.csv"))
-DEFAULT_LOW_CONF = float(os.environ.get("REVIEW_LOW_CONF", 0.6))
+DEFAULT_CORRECTIONS_PATH = get_corrections_file()
+DEFAULT_LOW_CONF = float(os.environ.get("NGUONG_TIN_CAY", os.environ.get("REVIEW_LOW_CONF", 0.6)))
 DEFAULT_STRONG_NEG = float(os.environ.get("REVIEW_STRONG_NEG", 0.85))
 
 NEG_LABEL = LABELS["cam_xuc"][0]
@@ -39,7 +40,7 @@ _write_lock = threading.Lock()
 def get_corrections_path(path: Path | str | None = None) -> Path:
     if path is not None:
         return Path(path)
-    return Path(os.environ.get("CORRECTIONS_PATH", str(DEFAULT_CORRECTIONS_PATH)))
+    return get_corrections_file()
 
 
 def list_corrections(path: Path | str | None = None) -> list[dict]:

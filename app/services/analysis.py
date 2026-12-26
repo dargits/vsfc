@@ -24,8 +24,9 @@ from app.predictor import LABELS
 from app.services.config_store import get_runtime_config
 from app.services.db import delete_analysis_record, upsert_analysis_record
 from app.services.splitting import analyze_clauses_batch
+from app.services.storage import get_results_dir
 
-DEFAULT_RESULTS_DIR = Path(os.environ.get("RESULTS_DIR", "./outputs/analyses"))
+DEFAULT_RESULTS_DIR = get_results_dir()
 DEFAULT_MAX_ANALYSES = int(os.environ.get("MAX_ANALYSES", 20))
 DEFAULT_MIN_N = int(os.environ.get("MIN_N", 10))
 DEFAULT_ALERT_NEG_PCT = float(os.environ.get("ALERT_NEG_PCT", 40.0))
@@ -356,7 +357,7 @@ class AnalysisStore:
         max_analyses: int | None = None,
         batch_size: int | None = None,
     ):
-        self.results_dir = Path(results_dir or os.environ.get("RESULTS_DIR", DEFAULT_RESULTS_DIR))
+        self.results_dir = Path(results_dir) if results_dir is not None else get_results_dir()
         self.max_analyses = max_analyses if max_analyses is not None else int(os.environ.get("MAX_ANALYSES", DEFAULT_MAX_ANALYSES))
         self.batch_size = batch_size if batch_size is not None else int(os.environ.get("BATCH_SIZE", DEFAULT_BATCH_SIZE))
         self._lock = threading.Lock()

@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     MODELS_DIR=/srv/models \
-    RESULTS_DIR=/srv/outputs/analyses \
+    DATA_DIR=/srv/storage \
     MPLCONFIGDIR=/tmp/matplotlib \
     OMP_NUM_THREADS=2
 
@@ -18,7 +18,7 @@ COPY app ./app
 COPY scripts/do_thoi_gian.py scripts/tao_du_lieu_demo.py ./scripts/
 COPY data/tu_soan_100_chot.csv ./data/
 RUN useradd --create-home appuser \
-    && mkdir -p /srv/models /srv/outputs/analyses /tmp/matplotlib \
+    && mkdir -p /srv/models /srv/storage/analyses /tmp/matplotlib \
     && chown -R appuser /srv /tmp/matplotlib
 USER appuser
 

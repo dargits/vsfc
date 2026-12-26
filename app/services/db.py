@@ -19,13 +19,14 @@ from pathlib import Path
 from typing import Any
 
 from app.services.config_store import DEFAULT_ADMIN_EMAIL
+from app.services.storage import get_db_file
 
 VALID_ROLES = ("admin", "giang_vien", "user")
 _db_lock = threading.Lock()
 
 
 def get_db_path() -> Path:
-    return Path(os.environ.get("DB_PATH", "./outputs/vsfc.db"))
+    return get_db_file()
 
 
 def _connect(path: Path | None = None) -> sqlite3.Connection:
