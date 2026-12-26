@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import time
 import urllib.parse
 
 from fastapi import APIRouter, Request
@@ -14,6 +15,8 @@ from app.services.auth import (
     STATE_COOKIE,
     STATE_TTL_SECONDS,
     build_google_auth_url,
+    encrypt_secret,
+    exchange_code_for_tokens,
     exchange_code_for_userinfo,
     get_effective_role,
     oauth_configured,
@@ -21,7 +24,7 @@ from app.services.auth import (
     verify_token,
 )
 from app.services.config_store import is_demo_mode
-from app.services.db import upsert_user_login
+from app.services.db import get_gforms_token, save_gforms_token, upsert_user_login
 
 router = APIRouter(prefix="/api/auth", tags=["Xác thực"])
 
@@ -65,11 +68,14 @@ def get_current_user(request: Request) -> dict | None:
 def auth_me(request: Request):
     user = get_current_user(request)
     role = user["role"] if user else "guest"
+    gf_tok = get_gforms_token(user["email"]) if user else None
     return {
         "da_dang_nhap": user is not None,
         "role": role,
         "la_admin": role == "admin",
         "co_the_tao_form": role in ("admin", "giang_vien"),
+        "gforms_da_ket_noi": bool(gf_tok and (gf_tok.get("refresh_token_enc") or gf_tok.get("access_token_enc"))),
+        "gforms_scopes": (gf_tok.get("scopes") or "") if gf_tok else "",
         "demo_mode": is_demo_mode(),
         "oauth_san_sang": oauth_configured(),
         "redirect_uri_goi_y": _resolve_redirect_uri(request),
@@ -107,10 +113,23 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     if not code:
         return RedirectResponse("/?auth_err=thieu_ma_xac_thuc", status_code=302)
 
+    mode = state_cookie.get("mode") or "login"
     try:
         redirect_uri = _resolve_redirect_uri(request)
-        user = exchange_code_for_userinfo(code, redirect_uri)
-        upsert_user_login(user["email"], user["name"], user["picture"])
+        if mode == "gforms":
+            full = exchange_code_for_tokens(code, redirect_uri)
+            user = {"email": full["email"], "name": full["name"], "picture": full["picture"]}
+            upsert_user_login(user["email"], user["name"], user["picture"])
+            save_gforms_token(
+                email=user["email"],
+                refresh_token_enc=encrypt_secret(full.get("refresh_token") or ""),
+                access_token_enc=encrypt_secret(full.get("access_token") or ""),
+                expires_at=int(time.time()) + int(full.get("expires_in") or 3600),
+                scopes=full.get("scope") or "",
+            )
+        else:
+            user = exchange_code_for_userinfo(code, redirect_uri)
+            upsert_user_login(user["email"], user["name"], user["picture"])
     except ValueError as e:
         return RedirectResponse(f"/?auth_err={urllib.parse.quote(str(e))}", status_code=302)
 
@@ -118,7 +137,8 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
         {"email": user["email"], "name": user["name"], "picture": user["picture"]},
         ttl_seconds=SESSION_TTL_SECONDS,
     )
-    resp = RedirectResponse("/", status_code=302)
+    target = "/?view=gforms&gforms_connected=1" if mode == "gforms" else "/"
+    resp = RedirectResponse(target, status_code=302)
     resp.delete_cookie(STATE_COOKIE)
     resp.set_cookie(
         SESSION_COOKIE,

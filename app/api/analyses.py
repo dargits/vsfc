@@ -370,6 +370,9 @@ def get_analysis_dashboard(
     dash = compute_dashboard(rows_df, clauses, meta, filters=filters, min_n=min_n)
     dash["dung_nhan_da_sua"] = bool(dung_nhan_da_sua)
     dash["tong_quan"]["so_dong_da_sua"] = so_dong_da_sua
+    gf_stats = get_store().get_gforms_stats(aid)
+    if gf_stats:
+        dash["gforms_stats"] = gf_stats
     return dash
 
 

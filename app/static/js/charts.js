@@ -226,5 +226,58 @@ window.AppCharts = (function () {
     });
   }
 
-  return { COLORS, renderTopicStacked, renderSemesterTrend, renderF1Bar, renderConfusionMatrixChart };
+  let scaleSentChart = null;
+  function renderScaleSentimentChart(canvasId, rows, labels) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || typeof Chart === "undefined") return;
+    if (scaleSentChart) scaleSentChart.destroy();
+    const sentiments = (labels && labels.cam_xuc) || ["Tiêu cực", "Trung tính", "Tích cực"];
+    const xLabels = (rows || []).map((r) => `Mức ${r.diem} (n=${r.tong})`);
+    const datasets = sentiments.map((cx) => ({
+      label: cx,
+      data: (rows || []).map((r) => (r.ti_le && r.ti_le[cx]) || 0),
+      backgroundColor: COLORS[cx] || "#1f4e79",
+      borderRadius: 4,
+      maxBarThickness: 42,
+    }));
+    scaleSentChart = new Chart(canvas.getContext("2d"), {
+      type: "bar",
+      data: { labels: xLabels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { stacked: true, grid: { display: false } },
+          y: {
+            stacked: true,
+            max: 100,
+            ticks: { callback: (v) => v + "%" },
+            title: { display: true, text: "Tỉ lệ cảm xúc dự đoán (%)" },
+            grid: { color: "rgba(15, 23, 42, 0.06)" },
+          },
+        },
+        plugins: {
+          legend: { position: "top", labels: { usePointStyle: true, boxWidth: 8 } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const row = (rows || [])[ctx.dataIndex] || {};
+                const cnt = (row.dem && row.dem[ctx.dataset.label]) || 0;
+                return ` ${ctx.dataset.label}: ${fmtPct(ctx.parsed.y)} (${fmtInt(cnt)} phản hồi)`;
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  return {
+    COLORS,
+    renderTopicStacked,
+    renderSemesterTrend,
+    renderF1Bar,
+    renderConfusionMatrixChart,
+    renderScaleSentimentChart,
+  };
 })();

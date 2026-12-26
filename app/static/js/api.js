@@ -128,5 +128,30 @@ window.API = (function () {
     },
     analyzeForm: (id) => request(`/api/forms/${encodeURIComponent(id)}/analyze`, { method: "POST" }),
     modelInfo: () => request("/api/model-info"),
+    gformsStatus: () => request("/api/gforms/status"),
+    gformsDisconnect: () => request("/api/gforms/disconnect", { method: "POST" }),
+    gformsDriveForms: () => request("/api/gforms/drive-forms"),
+    gformsInspect: (url_or_id) =>
+      request("/api/gforms/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url_or_id }),
+      }),
+    gformsSync: (payload) =>
+      request("/api/gforms/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    gformsResync: (syncId) =>
+      request(`/api/gforms/syncs/${encodeURIComponent(syncId)}/resync`, { method: "POST" }),
+    gformsUpdateSchedule: (syncId, auto_sync_hours) =>
+      request(`/api/gforms/syncs/${encodeURIComponent(syncId)}/schedule`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ auto_sync_hours }),
+      }),
+    gformsDeleteSync: (syncId) =>
+      request(`/api/gforms/syncs/${encodeURIComponent(syncId)}`, { method: "DELETE" }),
   };
 })();

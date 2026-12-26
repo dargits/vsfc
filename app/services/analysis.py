@@ -729,6 +729,15 @@ class AnalysisStore:
                 self._cache.popitem(last=False)
         return meta_copy, df, clauses
 
+    def get_gforms_stats(self, aid: str) -> dict | None:
+        p = self.results_dir / aid / "gforms_stats.json"
+        if not p.exists():
+            return None
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+
     def start_job(
         self,
         df: pd.DataFrame,
@@ -739,6 +748,7 @@ class AnalysisStore:
         split_multi: bool = True,
         owner_email: str = "",
         source_form_id: str = "",
+        gforms_context: dict | None = None,
     ) -> dict:
         aid = uuid.uuid4().hex[:12]
         y_col = column_map["y_kien"]
@@ -774,7 +784,7 @@ class AnalysisStore:
             pos = next((q["vi_tri_hang_doi"] for q in queue if q["id"] == aid), 0)
 
         self._executor.submit(
-            self._run_job, aid, df.copy(), texts, valid_mask, column_map, predictor, split_multi
+            self._run_job, aid, df.copy(), texts, valid_mask, column_map, predictor, split_multi, gforms_context
         )
         out = dict(meta)
         out["vi_tri_hang_doi"] = pos
@@ -795,6 +805,7 @@ class AnalysisStore:
         column_map: dict[str, str],
         predictor,
         split_multi: bool = True,
+        gforms_context: dict | None = None,
     ) -> None:
         t0 = time.perf_counter()
         self._update_job(aid, trang_thai="dang_xu_ly", tien_do=0.0, _started_ts=time.time())
@@ -900,6 +911,12 @@ class AnalysisStore:
             (folder / "clauses.json").write_text(
                 json.dumps(clauses_all, ensure_ascii=False), encoding="utf-8"
             )
+            if gforms_context is not None:
+                from app.services.gforms import compute_gforms_post_stats
+                gf_stats = compute_gforms_post_stats(out_df, gforms_context)
+                (folder / "gforms_stats.json").write_text(
+                    json.dumps(gf_stats, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
             with self._lock:
                 meta_snap = dict(self._jobs[aid])
             meta_snap.pop("_started_ts", None)

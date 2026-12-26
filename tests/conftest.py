@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 # Tắt rate limit mặc định cho các test chức năng (test_security.py sẽ bật lại để kiểm tra 429)
 os.environ.setdefault("RATE_LIMIT_DISABLED", "1")
+os.environ.setdefault("GFORMS_AUTOSYNC_DISABLED", "1")
 
 
 def _has_models(d):

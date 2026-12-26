@@ -24,6 +24,7 @@ from .api.admin import router as admin_router
 from .api.analyses import router as analyses_router
 from .api.auth import router as auth_router
 from .api.forms import router as forms_router
+from .api.gforms import router as gforms_router, start_gforms_auto_sync_loop
 from .api.predict import router as predict_router
 from .api.reports import router as reports_router
 from .api.review import router as review_router
@@ -55,6 +56,7 @@ def get_predictor():
 async def lifespan(_app):
     init_db()
     get_predictor()   # nạp mô hình một lần khi khởi động
+    start_gforms_auto_sync_loop()
     yield
 
 
@@ -67,6 +69,7 @@ app.include_router(review_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(forms_router)
+app.include_router(gforms_router)
 
 
 def check_text(text: str):

@@ -53,7 +53,9 @@
     activeJobId: null,
     queue: [],
     history: [],
-    auth: { da_dang_nhap: false, role: "guest", la_admin: false, co_the_tao_form: false, oauth_san_sang: false, user: null },
+    auth: { da_dang_nhap: false, role: "guest", la_admin: false, co_the_tao_form: false, gforms_da_ket_noi: false, oauth_san_sang: false, user: null },
+    gformsSchema: null,
+    gformsSyncs: [],
     builderQuestions: [],
     importTargetFormId: null,
     healthTimer: null,
@@ -124,6 +126,7 @@
     reports: "Xuất báo cáo tổng hợp",
     review: "Hàng đợi duyệt & sửa nhãn",
     model: "Về mô hình & kết quả đánh giá",
+    gforms: "Đồng bộ Google Forms",
     forms: "Biểu mẫu khảo sát",
     admin: "Quản trị & Cấu hình hệ thống",
   };
@@ -134,6 +137,10 @@
   }
 
   function switchView(view) {
+    if (view === "gforms" && !state.auth.da_dang_nhap) {
+      toast("Đăng nhập tài khoản Google để kết nối và đồng bộ Google Forms.", "info");
+      return;
+    }
     if (view === "forms" && !state.auth.co_the_tao_form) {
       toast(state.auth.da_dang_nhap ? "Chỉ tài khoản Quản trị hoặc Giảng viên mới dùng được Biểu mẫu khảo sát." : "Đăng nhập để dùng Biểu mẫu khảo sát.", "info");
       return;
@@ -170,6 +177,8 @@
       refreshReviewQueue();
     } else if (view === "model") {
       refreshModelInfoView();
+    } else if (view === "gforms") {
+      refreshGFormsView();
     } else if (view === "forms") {
       refreshFormsView();
     } else if (view === "admin") {
@@ -526,6 +535,92 @@
       $("tab-rank-hp").classList.toggle("active", state.rankTab === "hoc_phan");
       $("rank-min-n-note").textContent = `Chỉ xếp hạng đối tượng có tối thiểu ${d.nguong.min_n} ý kiến · Bấm vào một dòng để lọc nhanh.`;
       renderRankingTable();
+    }
+
+    renderDashboardGFormsStats(d);
+  }
+
+  function renderDashboardGFormsStats(d) {
+    const sec = $("dash-gforms-section");
+    if (!sec) return;
+    const gf = d.gforms_stats;
+    if (!gf) {
+      sec.classList.add("hidden");
+      return;
+    }
+    sec.classList.remove("hidden");
+    $("dash-gf-meta").textContent = `Biểu mẫu: ${gf.form_title || gf.form_id} · Tổng lượt trả lời đã ẩn danh: ${FMT_INT.format(gf.so_luot_tra_loi || 0)}`;
+
+    const negL = d.nhan_chuan.cam_xuc[0];
+    const neuL = d.nhan_chuan.cam_xuc[1];
+    const posL = d.nhan_chuan.cam_xuc[2];
+
+    const perQ = gf.per_question_stats || [];
+    const perQBox = $("dash-gf-per-q");
+    if (perQ.length > 0) {
+      perQBox.classList.remove("hidden");
+      $("dash-gf-per-q-tbody").innerHTML = perQ
+        .map(
+          (q) => `<tr>
+            <td><strong>${esc(q.cau_hoi)}</strong></td>
+            <td class="num">${FMT_INT.format(q.so_y_kien)}</td>
+            <td class="num" style="color:var(--neg);font-weight:700">${FMT_DEC1.format((q.cam_xuc_ti_le || {})[negL] || 0)}%</td>
+            <td class="num">${FMT_DEC1.format((q.cam_xuc_ti_le || {})[neuL] || 0)}%</td>
+            <td class="num" style="color:var(--pos);font-weight:700">${FMT_DEC1.format((q.cam_xuc_ti_le || {})[posL] || 0)}%</td>
+          </tr>`
+        )
+        .join("");
+    } else {
+      perQBox.classList.add("hidden");
+    }
+
+    const cbs = gf.checkbox_stats || [];
+    const cbBox = $("dash-gf-checkbox");
+    if (cbs.length > 0) {
+      cbBox.classList.remove("hidden");
+      $("dash-gf-checkbox-list").innerHTML = cbs
+        .map(
+          (c) => `<div class="issue-item" style="margin-bottom:0">
+            <div style="font-weight:700;margin-bottom:6px">${esc(c.title)} <span class="muted">(${FMT_INT.format(c.tong_tra_loi)} lượt chọn)</span></div>
+            ${(c.lua_chon || [])
+              .map(
+                (o) => `<div class="prob-bar" style="margin:4px 0">
+                  <span class="p-name" style="width:180px">${esc(o.nhan)}</span>
+                  <span class="p-track"><span class="p-fill" style="width:${Math.min(100, o.ti_le || 0)}%;background:var(--acc)"></span></span>
+                  <span class="p-val">${FMT_DEC1.format(o.ti_le || 0)}%</span>
+                </div>`
+              )
+              .join("")}
+          </div>`
+        )
+        .join("");
+    } else {
+      cbBox.classList.add("hidden");
+    }
+
+    const scales = gf.scale_vs_sentiment || [];
+    const scaleStats = gf.scale_stats || [];
+    const scBox = $("dash-gf-scale");
+    if (scales.length > 0) {
+      scBox.classList.remove("hidden");
+      const sel = $("dash-gf-scale-select");
+      sel.innerHTML = scales.map((s, i) => `<option value="${i}">${esc(s.title)}</option>`).join("");
+      const renderSelectedScale = () => {
+        const idx = Number(sel.value) || 0;
+        const sc = scales[idx];
+        const st = scaleStats.find((x) => x.question_id === sc.question_id) || {};
+        const meanTxt = st.trung_binh != null ? `Điểm TB: ${FMT_DEC1.format(st.trung_binh)}/${st.high || 5} (n=${FMT_INT.format(st.so_luot || 0)})` : "";
+        const spTxt =
+          sc.spearman_rho != null
+            ? `Spearman ρ = ${FMT_DEC3.format(sc.spearman_rho)} (p = ${FMT_DEC3.format(sc.spearman_p)}, n = ${FMT_INT.format(sc.so_cap_ghep)}) · ${sc.dien_giai}`
+            : sc.dien_giai;
+        $("dash-gf-spearman-note").textContent = [meanTxt, spTxt].filter(Boolean).join(" · ");
+        AppCharts.renderScaleSentimentChart("chart-scale-sentiment", sc.phan_bo_theo_diem || [], d.nhan_chuan);
+      };
+      sel.onchange = renderSelectedScale;
+      renderSelectedScale();
+    } else {
+      scBox.classList.add("hidden");
     }
   }
 
@@ -1386,6 +1481,8 @@
 
   function renderAuthUI() {
     const box = $("auth-box");
+    const gformsBtn = $("nav-btn-gforms");
+    const lockGforms = $("lock-gforms");
     const formsBtn = $("nav-btn-forms");
     const adminBtn = $("nav-btn-admin");
     const lockForms = $("lock-forms");
@@ -1393,8 +1490,14 @@
     const demoBanner = $("demo-mode-banner");
     if (demoBanner) demoBanner.classList.toggle("hidden", !state.auth.demo_mode);
 
+    const canGforms = !!state.auth.da_dang_nhap;
     const canForms = !!state.auth.co_the_tao_form;
     const canAdmin = !!state.auth.la_admin;
+    if (gformsBtn) {
+      gformsBtn.classList.toggle("locked", !canGforms);
+      gformsBtn.title = canGforms ? "Google Forms" : "Đăng nhập để dùng";
+    }
+    if (lockGforms) lockGforms.classList.toggle("hidden", canGforms);
     if (formsBtn) {
       formsBtn.classList.toggle("locked", !canForms);
       formsBtn.title = canForms ? "Biểu mẫu khảo sát" : "Đăng nhập để dùng";
@@ -1435,6 +1538,154 @@
     } else {
       const gIcon = `<svg width="14" height="14" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.28 14.29a7.2 7.2 0 0 1 0-4.58V6.62H1.29a12 12 0 0 0 0 10.76l3.99-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.09C6.23 6.86 8.88 4.75 12 4.75z"/></svg>`;
       box.innerHTML = `<a href="/api/auth/google/login" class="btn btn-sm">${gIcon}<span>Đăng nhập Google</span></a>`;
+    }
+  }
+
+  /* ================== ĐỒNG BỘ GOOGLE FORMS ================== */
+  const GF_ROLE_OPTIONS = [
+    ["van_ban", "Văn bản → Đưa vào mô hình cảm xúc/chủ đề"],
+    ["khoa", "Cột lọc: Khoa / Bộ môn"],
+    ["hoc_ky", "Cột lọc: Học kỳ"],
+    ["giang_vien", "Cột lọc: Giảng viên"],
+    ["hoc_phan", "Cột lọc: Học phần"],
+    ["checkbox_thong_ke", "Hộp kiểm → Thống kê tỉ lệ chọn (không đưa vào mô hình)"],
+    ["thang_do", "Thang đo / Lưới → Trung bình & Tương quan Spearman"],
+    ["bo_qua", "Bỏ qua"],
+  ];
+
+  async function refreshGFormsView() {
+    showErr("gf-err", "");
+    setLoading(true);
+    try {
+      const st = await API.gformsStatus();
+      const connected = !!st.da_ket_noi;
+      const badge = $("gf-conn-badge");
+      if (badge) {
+        badge.className = connected ? "chip chip-pos" : "chip chip-neu";
+        badge.textContent = connected ? "Đã kết nối (chỉ đọc)" : "Chưa kết nối";
+      }
+      if ($("btn-gf-connect")) $("btn-gf-connect").textContent = connected ? "Cấp lại quyền Google Forms" : "Kết nối Google Forms";
+      if ($("btn-gf-disconnect")) $("btn-gf-disconnect").classList.toggle("hidden", !connected);
+      if ($("gf-workspace")) $("gf-workspace").classList.toggle("hidden", !connected);
+      state.gformsSyncs = st.danh_sach_dong_bo || [];
+      renderGFormsSyncsTable();
+    } catch (e) {
+      showErr("gf-err", e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function renderGFormsSyncsTable() {
+    const tbody = $("gf-syncs-tbody");
+    if (!tbody) return;
+    if (!state.gformsSyncs.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Chưa có Google Form nào được đồng bộ. Hãy chọn từ Drive hoặc dán link sửa form ở trên.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = state.gformsSyncs
+      .map((s) => {
+        const hrs = Number(s.auto_sync_hours || 0);
+        const schedOpts = [0, 1, 6, 12, 24]
+          .map((h) => `<option value="${h}" ${hrs === h ? "selected" : ""}>${h === 0 ? "Tắt" : `Mỗi ${h} giờ`}</option>`)
+          .join("");
+        return `<tr>
+          <td>
+            <div><b>${esc(s.form_title || s.form_id)}</b></div>
+            <div class="muted" style="font-size:11.5px">ID: <code>${esc(s.form_id)}</code></div>
+          </td>
+          <td class="num"><b>${FMT_INT.format(s.response_count || 0)}</b></td>
+          <td class="muted">${formatDate(s.last_sync_at)}</td>
+          <td><select class="gf-sched-sel" data-sid="${esc(s.id)}" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px">${schedOpts}</select></td>
+          <td>
+            <div class="btn-row">
+              ${s.last_analysis_id ? `<button type="button" class="btn btn-sm btn-soft gf-open-dash" data-aid="${esc(s.last_analysis_id)}">Mở Tổng quan</button>` : ""}
+              <button type="button" class="btn btn-sm btn-primary gf-resync-btn" data-sid="${esc(s.id)}">Đồng bộ lại</button>
+              <button type="button" class="btn btn-sm btn-danger gf-del-btn" data-sid="${esc(s.id)}">Xóa</button>
+            </div>
+          </td>
+        </tr>`;
+      })
+      .join("");
+
+    tbody.querySelectorAll(".gf-open-dash").forEach((b) => {
+      b.addEventListener("click", () => selectAnalysis(b.dataset.aid, true));
+    });
+    tbody.querySelectorAll(".gf-sched-sel").forEach((sel) => {
+      sel.addEventListener("change", async () => {
+        try {
+          await API.gformsUpdateSchedule(sel.dataset.sid, Number(sel.value));
+          toast("Đã cập nhật lịch tự đồng bộ Google Form", "ok");
+        } catch (e) {
+          showErr("gf-err", e.message);
+        }
+      });
+    });
+    tbody.querySelectorAll(".gf-resync-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        showErr("gf-err", "");
+        b.disabled = true;
+        b.textContent = "Đang đồng bộ…";
+        try {
+          const res = await API.gformsResync(b.dataset.sid);
+          toast(`Đã đồng bộ (+${FMT_INT.format(res.so_phan_hoi_moi)} phản hồi mới, tổng ${FMT_INT.format(res.tong_phan_hoi)})`, "ok");
+          notifyJobStarted(res.job);
+          startQueueMonitor(res.job.id);
+          await refreshGFormsView();
+        } catch (e) {
+          showErr("gf-err", e.message);
+        } finally {
+          b.disabled = false;
+          b.textContent = "Đồng bộ lại";
+        }
+      });
+    });
+    tbody.querySelectorAll(".gf-del-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        if (!confirm("Xóa cấu hình đồng bộ biểu mẫu này? (Các phiên phân tích cũ vẫn giữ nguyên)")) return;
+        try {
+          await API.gformsDeleteSync(b.dataset.sid);
+          toast("Đã xóa cấu hình đồng bộ", "ok");
+          await refreshGFormsView();
+        } catch (e) {
+          showErr("gf-err", e.message);
+        }
+      });
+    });
+  }
+
+  async function inspectGFormByUrl(urlOrId) {
+    showErr("gf-err", "");
+    setLoading(true);
+    try {
+      const schema = await API.gformsInspect(urlOrId);
+      state.gformsSchema = schema;
+      $("gf-mapping-card").classList.remove("hidden");
+      $("gf-map-title").textContent = `Ánh xạ câu hỏi: ${schema.title}`;
+      const qs = schema.questions || [];
+      $("gf-map-sub").textContent = `${qs.length} câu hỏi · Tự đề xuất theo kiểu câu hỏi, bạn có thể chỉnh lại trước khi đồng bộ.`;
+      const prevMap = (schema.dong_bo_truoc_do && schema.dong_bo_truoc_do.mapping) || schema.goi_y_anh_xa || {};
+      if ($("gf-auto-hours") && schema.dong_bo_truoc_do) {
+        $("gf-auto-hours").value = String(schema.dong_bo_truoc_do.auto_sync_hours || 0);
+      }
+      $("gf-map-tbody").innerHTML = qs
+        .map((q) => {
+          const cur = prevMap[q.question_id] || q.vai_tro_goi_y || "bo_qua";
+          const opts = GF_ROLE_OPTIONS.map(
+            ([val, lbl]) => `<option value="${val}" ${val === cur ? "selected" : ""}>${esc(lbl)}</option>`
+          ).join("");
+          return `<tr data-qid="${esc(q.question_id)}">
+            <td><strong>${esc(q.title)}</strong></td>
+            <td><span class="chip chip-neu">${esc(q.loai_hien_thi)}</span></td>
+            <td><select class="gf-role-sel" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px;max-width:340px;width:100%">${opts}</select></td>
+          </tr>`;
+        })
+        .join("");
+      $("gf-mapping-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (e) {
+      showErr("gf-err", e.message);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -1998,6 +2249,103 @@
         }
       });
     }
+    if ($("btn-gf-connect")) {
+      $("btn-gf-connect").addEventListener("click", () => {
+        const incDrive = $("chk-gf-drive-scope") && $("chk-gf-drive-scope").checked ? "true" : "false";
+        window.location.href = `/api/gforms/oauth/connect?include_drive=${incDrive}`;
+      });
+    }
+    if ($("btn-gf-disconnect")) {
+      $("btn-gf-disconnect").addEventListener("click", async () => {
+        if (!confirm("Ngắt kết nối Google Forms và xóa token truy cập đã lưu?")) return;
+        try {
+          await API.gformsDisconnect();
+          state.gformsSchema = null;
+          if ($("gf-mapping-card")) $("gf-mapping-card").classList.add("hidden");
+          toast("Đã ngắt kết nối và xóa token Google Forms", "ok");
+          await loadAuth();
+          await refreshGFormsView();
+        } catch (e) {
+          showErr("gf-err", e.message);
+        }
+      });
+    }
+    if ($("btn-gf-load-drive")) {
+      $("btn-gf-load-drive").addEventListener("click", async () => {
+        showErr("gf-err", "");
+        const box = $("gf-drive-list");
+        box.textContent = "Đang tải danh sách Google Forms từ Drive…";
+        try {
+          const data = await API.gformsDriveForms();
+          const list = data.danh_sach || [];
+          if (!list.length) {
+            box.textContent = "Không tìm thấy Google Form nào trong Google Drive của tài khoản này.";
+            return;
+          }
+          box.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto">${list
+            .map(
+              (f) => `<div class="queue-row">
+                <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                  <b>${esc(f.title)}</b>
+                  <div class="muted" style="font-size:11px">Sửa lần cuối: ${formatDate(f.modified_time)}</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-soft gf-pick-drive" data-fid="${esc(f.form_id)}">Chọn</button>
+              </div>`
+            )
+            .join("")}</div>`;
+          box.querySelectorAll(".gf-pick-drive").forEach((b) => {
+            b.addEventListener("click", () => {
+              $("gf-url-input").value = `https://docs.google.com/forms/d/${b.dataset.fid}/edit`;
+              inspectGFormByUrl(b.dataset.fid);
+            });
+          });
+        } catch (e) {
+          box.textContent = "";
+          showErr("gf-err", e.message);
+        }
+      });
+    }
+    if ($("btn-gf-inspect")) {
+      $("btn-gf-inspect").addEventListener("click", () => {
+        const val = ($("gf-url-input").value || "").trim();
+        if (!val) {
+          showErr("gf-err", "Vui lòng dán đường dẫn sửa Google Form (/forms/d/<id>/edit).");
+          return;
+        }
+        inspectGFormByUrl(val);
+      });
+    }
+    if ($("btn-gf-sync")) {
+      $("btn-gf-sync").addEventListener("click", async () => {
+        if (!state.gformsSchema) return;
+        showErr("gf-err", "");
+        const mapping = {};
+        document.querySelectorAll("#gf-map-tbody tr[data-qid]").forEach((tr) => {
+          mapping[tr.dataset.qid] = tr.querySelector(".gf-role-sel").value;
+        });
+        const hours = Number(($("gf-auto-hours") && $("gf-auto-hours").value) || 0);
+        const btn = $("btn-gf-sync");
+        btn.disabled = true;
+        btn.textContent = "Đang đồng bộ…";
+        try {
+          const res = await API.gformsSync({
+            form_id: state.gformsSchema.form_id,
+            mapping,
+            auto_sync_hours: hours,
+          });
+          toast(`Đã đồng bộ ${FMT_INT.format(res.tong_phan_hoi)} lượt trả lời (${FMT_INT.format(res.so_dong_van_ban)} dòng văn bản)!`, "ok");
+          notifyJobStarted(res.job);
+          switchView("upload");
+          startQueueMonitor(res.job.id);
+        } catch (e) {
+          showErr("gf-err", e.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Đồng bộ & Phân tích";
+        }
+      });
+    }
+
     if ($("btn-add-question")) {
       $("btn-add-question").addEventListener("click", () => {
         state.builderQuestions.push({ qtype: "paragraph", label: "", required: false, options: [], is_feedback: true });
@@ -2118,6 +2466,12 @@
       toast(msgMap[authErr] || `Đăng nhập Google thất bại: ${authErr}`, "err");
       window.history.replaceState({}, "", "/");
     }
+    const gfConnected = qs.get("gforms_connected");
+    const initView = qs.get("view");
+    if (gfConnected === "1") {
+      toast("Đã kết nối Google Forms (quyền chỉ đọc) thành công!", "ok");
+      window.history.replaceState({}, "", "/");
+    }
 
     await loadAuth();
     try {
@@ -2136,6 +2490,9 @@
       $("model-info").textContent = "Không kết nối được máy chủ";
     }
     await loadHistory(true);
+    if (initView === "gforms" && state.auth.da_dang_nhap) {
+      switchView("gforms");
+    }
   }
 
   document.addEventListener("DOMContentLoaded", init);

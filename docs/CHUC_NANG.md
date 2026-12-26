@@ -94,6 +94,23 @@ Hệ thống được tổ chức theo hướng tách biệt rõ tầng giao di�
 - **So sánh 2 phiên phân tích (`GET /api/analyses/compare`)**: Đặt cạnh nhau tỉ lệ cảm xúc theo chủ đề giữa hai phiên, tô màu chênh lệch tiêu cực (tăng đỏ, giảm xanh) và liệt kê cụm vấn đề mới xuất hiện ở phiên sau.
 - **Phím tắt Hàng đợi duyệt**: Hỗ trợ thao tác nhanh `1`/`2`/`3` (cảm xúc), `Q`/`W`/`E`/`R` (chủ đề), `Enter` (lưu), `N` (bỏ qua) kèm thanh gợi ý ngay trên giao diện.
 
+### F11. Đồng bộ Google Forms (`app/services/gforms.py`, `app/api/gforms.py`)
+- **Luồng OAuth tăng dần (Incremental Authorization)**:
+  - Đăng nhập cơ bản (`/api/auth/google/login`) chỉ xin `openid email profile`, **không** xin quyền Google Forms ngay từ đầu.
+  - Khi người dùng bấm **"Kết nối Google Forms"** (`/api/gforms/oauth/connect`), hệ thống xin bổ sung các scope **chỉ đọc**: `forms.body.readonly`, `forms.responses.readonly` và tùy chọn `drive.metadata.readonly` (chỉ để liệt kê form từ Drive) với `include_granted_scopes=true`, `access_type=offline`.
+  - `refresh_token` và `access_token` được **mã hóa** (Encrypt-then-MAC với HMAC-SHA256 dùng khóa `GFORMS_TOKEN_KEY` trong `.env`) trước khi lưu vào bảng `gforms_tokens` trong `<DATA_DIR>/vsfc.db`. Nút **"Ngắt kết nối"** xóa toàn bộ token đã lưu.
+- **Chọn biểu mẫu & kiểm tra quyền**:
+  - Hỗ trợ chọn từ danh sách Google Forms trong Google Drive (`mimeType='application/vnd.google-apps.form'`) hoặc dán trực tiếp link sửa form (`/forms/d/<id>/edit`).
+  - Google Forms API chỉ cho phép đọc câu trả lời với biểu mẫu mà tài khoản có **quyền chỉnh sửa**; nếu dán link công khai `/viewform` hoặc thiếu quyền (HTTP 403/404), hệ thống báo lỗi tiếng Việt rõ ràng.
+- **Ánh xạ câu hỏi theo kiểu (tự đề xuất, người dùng sửa được trước khi đồng bộ)**:
+  - `textQuestion` (trả lời ngắn / đoạn văn) → đưa vào mô hình phân loại cảm xúc & chủ đề; hỗ trợ nhiều câu hỏi văn bản và hiển thị bảng phân tích riêng từng câu hỏi.
+  - `choiceQuestion` (`RADIO` / `DROP_DOWN`) → tự đoán ánh xạ sang các cột lọc (`Khoa`, `Học kỳ`, `Giảng viên`, `Học phần`).
+  - `choiceQuestion` (`CHECKBOX`) → thống kê tỉ lệ chọn từng phương án, **không đưa các lựa chọn có sẵn vào mô hình cảm xúc/chủ đề** vì các cụm lựa chọn cố định thường là từ khóa rời rạc, thiếu ngữ cảnh câu và làm méo phân bố cảm xúc cũng như log-odds trích vấn đề; riêng phần chữ tự nhập của mục **"Khác"** (`isOther`) được tách riêng và đưa vào mô hình.
+  - `scaleQuestion` và lưới đánh giá (`questionGroupItem`) → thống kê điểm trung bình, độ lệch chuẩn, phân bố mức điểm; hiển thị biểu đồ **"Điểm hài lòng × Cảm xúc dự đoán"** và tính hệ số tương quan **Spearman** ($\rho$, $p$-value) giữa điểm thang đo và cảm xúc dự đoán (quy đổi Tiêu cực = 0, Trung tính = 1, Tích cực = 2).
+- **Bảo vệ quyền riêng tư**: Không lưu `respondentEmail`, tự động che email và số điện thoại trong nội dung câu trả lời bằng regex (`[email đã ẩn]`, `[SĐT đã ẩn]`), và chỉ lưu `responseId` đã băm SHA-256.
+- **Đồng bộ tăng dần & tự động định kỳ**: Nút **"Đồng bộ lại"** gọi `responses.list` với bộ lọc `timestamp > lastSubmittedTime` để chỉ tải câu trả lời mới, ghép với dữ liệu đã ẩn danh trước đó và đẩy trực tiếp vào luồng phân tích sẵn có (Dashboard, Vấn đề nổi bật, Báo cáo Word, Hàng đợi duyệt). Có tùy chọn tự đồng bộ mỗi N giờ (1–24 giờ) chạy trên thread nền.
+- **Giới hạn chế độ Testing của Google OAuth**: Khi ứng dụng Google Cloud đang ở trạng thái *Testing* (chưa xác minh ứng dụng công khai với Google), chỉ các email nằm trong danh sách *Test users* (tối đa 100 tài khoản) mới kết nối được, và `refresh_token` sẽ tự hết hạn sau **7 ngày** (cần bấm *"Kết nối Google Forms"* lại để cấp mới). Trình tạo biểu mẫu nội bộ cũ được ẩn khỏi menu chính nhưng vẫn giữ nguyên mã nguồn.
+
 ---
 
 ## 3. Kết quả đo hiệu năng và bộ nhớ thực tế (CPU)
