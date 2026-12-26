@@ -125,5 +125,6 @@ window.API = (function () {
       return request(`/api/forms/${encodeURIComponent(id)}/import`, { method: "POST", body: fd });
     },
     analyzeForm: (id) => request(`/api/forms/${encodeURIComponent(id)}/analyze`, { method: "POST" }),
+    modelInfo: () => request("/api/model-info"),
   };
 })();

@@ -117,6 +117,7 @@
     issues: "Vấn đề nổi bật & Điểm mạnh",
     reports: "Xuất báo cáo tổng hợp",
     review: "Hàng đợi duyệt & sửa nhãn",
+    model: "Về mô hình & kết quả đánh giá",
     forms: "Biểu mẫu khảo sát",
     admin: "Quản trị & Cấu hình hệ thống",
   };
@@ -151,6 +152,8 @@
       renderReportsView();
     } else if (view === "review") {
       refreshReviewQueue();
+    } else if (view === "model") {
+      refreshModelInfoView();
     } else if (view === "forms") {
       refreshFormsView();
     } else if (view === "admin") {
@@ -1144,6 +1147,47 @@
       });
     } catch (e) {
       showErr("review-err", e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /* ================== VỀ MÔ HÌNH ================== */
+  function _fmtMetric(v) {
+    if (v === null || v === undefined || v === "") return "Chưa cập nhật";
+    const num = Number(v);
+    if (Number.isNaN(num)) return String(v);
+    return num <= 1 ? `${FMT_DEC1.format(num * 100)}%` : `${FMT_DEC1.format(num)}%`;
+  }
+
+  async function refreshModelInfoView() {
+    setLoading(true);
+    try {
+      const data = await API.modelInfo();
+      const info = data.thong_tin || {};
+      const active = data.mo_hinh_dang_chay || {};
+      if ($("model-not-filled")) $("model-not-filled").classList.toggle("hidden", !!data.da_dien_so_lieu);
+      $("mi-active").textContent = `Cảm xúc: ${active.cam_xuc || "—"} · Chủ đề: ${active.chu_de || "—"}`;
+      $("mi-dataset").textContent = info.du_lieu_huan_luyen || "—";
+      $("mi-date").textContent = info.ngay_huan_luyen || "Chưa cập nhật";
+
+      const cx = info.cam_xuc || {};
+      const cd = info.chu_de || {};
+      $("mi-cx-acc").textContent = _fmtMetric(cx.accuracy);
+      $("mi-cx-f1").textContent = _fmtMetric(cx.macro_f1);
+      $("mi-cd-acc").textContent = _fmtMetric(cd.accuracy);
+      $("mi-cd-f1").textContent = _fmtMetric(cd.macro_f1);
+
+      AppCharts.renderF1Bar("chart-f1-cx", cx.f1_tung_lop || {});
+      AppCharts.renderF1Bar("chart-f1-cd", cd.f1_tung_lop || {});
+      AppCharts.renderConfusionMatrixChart("chart-cm-cx", cx.nhan || [], cx.ma_tran_nham_lan || []);
+      AppCharts.renderConfusionMatrixChart("chart-cm-cd", cd.nhan || [], cd.ma_tran_nham_lan || []);
+
+      const limEl = $("mi-limits");
+      const limits = info.gioi_han_da_biet || [];
+      limEl.innerHTML = limits.map((s) => `<li style="margin-bottom:6px">${esc(s)}</li>`).join("");
+    } catch (e) {
+      toast(e.message, "err");
     } finally {
       setLoading(false);
     }

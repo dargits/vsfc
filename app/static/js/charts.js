@@ -19,6 +19,76 @@ window.AppCharts = (function () {
 
   let topicChart = null;
   let trendChart = null;
+  const extraCharts = {};
+
+  function renderF1Bar(canvasId, f1Map) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || typeof Chart === "undefined") return;
+    if (extraCharts[canvasId]) extraCharts[canvasId].destroy();
+    const labels = Object.keys(f1Map || {});
+    const values = labels.map((k) => {
+      const v = f1Map[k];
+      if (v === null || v === undefined) return 0;
+      return v <= 1 ? Number((v * 100).toFixed(1)) : Number(v.toFixed(1));
+    });
+    extraCharts[canvasId] = new Chart(canvas.getContext("2d"), {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [{
+          label: "F1 (%)",
+          data: values,
+          backgroundColor: labels.map((l) => COLORS[l] || "#1f4e79"),
+          borderRadius: 4,
+          barThickness: 26,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: { beginAtZero: true, max: 100, ticks: { callback: (v) => v + "%" }, grid: { color: "rgba(15,23,42,0.06)" } },
+          x: { grid: { display: false } },
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: (ctx) => ` F1: ${fmtPct(ctx.parsed.y)}` } },
+        },
+      },
+    });
+  }
+
+  function renderConfusionMatrixChart(canvasId, labels, matrix) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || typeof Chart === "undefined") return;
+    if (extraCharts[canvasId]) extraCharts[canvasId].destroy();
+    const palette = ["#c0392b", "#7f8c8d", "#2e8b57", "#1f4e79", "#8e44ad"];
+    const datasets = (labels || []).map((predLabel, colIdx) => ({
+      label: `Dự đoán: ${predLabel}`,
+      backgroundColor: COLORS[predLabel] || palette[colIdx % palette.length],
+      borderRadius: 3,
+      data: (matrix || []).map((row) => {
+        const val = row && row[colIdx];
+        return typeof val === "number" ? val : 0;
+      }),
+    }));
+    extraCharts[canvasId] = new Chart(canvas.getContext("2d"), {
+      type: "bar",
+      data: { labels: (labels || []).map((l) => `Thực tế: ${l}`), datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { stacked: true, grid: { display: false } },
+          y: { stacked: true, beginAtZero: true, grid: { color: "rgba(15,23,42,0.06)" }, title: { display: true, text: "Số câu" } },
+        },
+        plugins: {
+          legend: { position: "top", labels: { usePointStyle: true, boxWidth: 8 } },
+          tooltip: { callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${fmtInt(ctx.parsed.y)} câu` } },
+        },
+      },
+    });
+  }
 
   function renderTopicStacked(canvasId, theoChuDe, labels) {
     const canvas = document.getElementById(canvasId);
@@ -156,5 +226,5 @@ window.AppCharts = (function () {
     });
   }
 
-  return { COLORS, renderTopicStacked, renderSemesterTrend };
+  return { COLORS, renderTopicStacked, renderSemesterTrend, renderF1Bar, renderConfusionMatrixChart };
 })();

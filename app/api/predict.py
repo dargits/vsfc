@@ -1,7 +1,11 @@
 """Router `/api/predict`: phân tích một câu kèm tùy chọn tách nhiều ý (F3) và giải thích (F4)."""
 from __future__ import annotations
 
+import json
+import os
 import time
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
@@ -68,3 +72,34 @@ def api_predict(body: PredictRequest, request: Request):
     res["canh_bao"] = warn_list
     res["thoi_gian_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     return res
+
+
+def _load_model_info_json() -> dict:
+    candidates = [
+        Path(os.environ.get("MODELS_DIR", "./models")) / "thong_tin_mo_hinh.json",
+        Path(__file__).resolve().parent.parent.parent / "models" / "thong_tin_mo_hinh.json",
+        Path(__file__).resolve().parent.parent / "resources" / "thong_tin_mo_hinh.json",
+    ]
+    for p in candidates:
+        if p.exists():
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+    return {}
+
+
+@router.get("/model-info")
+def get_model_info():
+    """Trả thông tin đánh giá mô hình từ `models/thong_tin_mo_hinh.json` kèm mô hình đang chạy."""
+    from app.main import get_predictor
+
+    data = _load_model_info_json()
+    cx = data.get("cam_xuc") or {}
+    cd = data.get("chu_de") or {}
+    has_metrics = any(v is not None for v in (cx.get("accuracy"), cx.get("macro_f1"), cd.get("accuracy"), cd.get("macro_f1")))
+    return {
+        "mo_hinh_dang_chay": get_predictor().info(),
+        "da_dien_so_lieu": has_metrics,
+        "thong_tin": data,
+    }

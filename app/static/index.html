@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Phân tích phản hồi sinh viên</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <link rel="stylesheet" href="/static/css/app.css?v=20261224f">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261226a">
 </head>
 <body>
 <div id="top-loader" class="top-loader hidden" aria-hidden="true"></div>
@@ -53,6 +53,10 @@
       <button type="button" class="nav-btn" data-view="review">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         Hàng đợi duyệt
+      </button>
+      <button type="button" class="nav-btn" data-view="model">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        Về mô hình
       </button>
 
       <div id="nav-forms-group" class="hidden">
@@ -528,6 +532,55 @@
         </div>
       </section>
 
+      <!-- ==================== VỀ MÔ HÌNH ==================== -->
+      <section id="view-model" class="view-section hidden">
+        <div id="model-not-filled" class="info-box hidden">
+          Chưa điền số liệu đánh giá trong <code>models/thong_tin_mo_hinh.json</code>. Hãy điền Accuracy, Macro-F1, F1 từng lớp và ma trận nhầm lẫn thật từ kết quả thực nghiệm để hiển thị đầy đủ biểu đồ.
+        </div>
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:10px">Thông tin chung về mô hình</h3>
+          <div class="kv-list" style="margin-bottom:0">
+            <div class="kv-row"><div class="kv-key">Mô hình đang phục vụ</div><div class="kv-val" id="mi-active">—</div></div>
+            <div class="kv-row"><div class="kv-key">Dữ liệu huấn luyện</div><div class="kv-val" id="mi-dataset">—</div></div>
+            <div class="kv-row"><div class="kv-key">Ngày huấn luyện</div><div class="kv-val" id="mi-date">—</div></div>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-top"><span class="kpi-label">Cảm xúc – Accuracy</span><span class="kpi-dot"></span></div><div class="kpi-val" id="mi-cx-acc">—</div><div class="kpi-sub">Tập test UIT-VSFC</div></div>
+          <div class="kpi pos"><div class="kpi-top"><span class="kpi-label">Cảm xúc – Macro-F1</span><span class="kpi-dot"></span></div><div class="kpi-val" id="mi-cx-f1">—</div><div class="kpi-sub">Tập test UIT-VSFC</div></div>
+          <div class="kpi"><div class="kpi-top"><span class="kpi-label">Chủ đề – Accuracy</span><span class="kpi-dot"></span></div><div class="kpi-val" id="mi-cd-acc">—</div><div class="kpi-sub">Tập test UIT-VSFC</div></div>
+          <div class="kpi pos"><div class="kpi-top"><span class="kpi-label">Chủ đề – Macro-F1</span><span class="kpi-dot"></span></div><div class="kpi-val" id="mi-cd-f1">—</div><div class="kpi-sub">Tập test UIT-VSFC</div></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h3 class="card-title">F1 từng lớp – Bài toán Cảm xúc</h3></div>
+            <div class="chart-box"><canvas id="chart-f1-cx"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 class="card-title">F1 từng lớp – Bài toán Chủ đề</h3></div>
+            <div class="chart-box"><canvas id="chart-f1-cd"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h3 class="card-title">Ma trận nhầm lẫn – Cảm xúc</h3></div>
+            <div class="chart-box"><canvas id="chart-cm-cx"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 class="card-title">Ma trận nhầm lẫn – Chủ đề</h3></div>
+            <div class="chart-box"><canvas id="chart-cm-cd"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:8px">Giới hạn đã biết</h3>
+          <ul id="mi-limits" style="margin:0;padding-left:18px;color:var(--ink-2)"></ul>
+        </div>
+      </section>
+
       <!-- ==================== BIỂU MẪU KHẢO SÁT (ADMIN & GIẢNG VIÊN) ==================== -->
       <section id="view-forms" class="view-section hidden">
         <div id="forms-err" class="err-box hidden" role="alert" style="margin-top:0;margin-bottom:14px"></div>
@@ -759,8 +812,8 @@
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
 <script src="/static/vendor/chart.umd.min.js"></script>
-<script src="/static/js/api.js?v=20261224f"></script>
-<script src="/static/js/charts.js?v=20261224f"></script>
-<script src="/static/js/app.js?v=20261224f"></script>
+<script src="/static/js/api.js?v=20261226a"></script>
+<script src="/static/js/charts.js?v=20261226a"></script>
+<script src="/static/js/app.js?v=20261226a"></script>
 </body>
 </html>

@@ -10,6 +10,7 @@ venv/
 models/*
 !models/README.md
 !models/.gitkeep
+!models/thong_tin_mo_hinh.json
 
 # Dữ liệu: chỉ giữ tập tự soạn và hướng dẫn
 data/*

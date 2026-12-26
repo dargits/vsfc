@@ -1,0 +1,47 @@
+{
+  "ghi_chu_huong_dan": "Điền số liệu thực nghiệm thật của đồ án vào các trường null bên dưới (Accuracy, Macro-F1, F1 từng lớp và ma trận nhầm lẫn trên tập test UIT-VSFC). Ứng dụng sẽ tự động đọc và vẽ biểu đồ tại trang 'Về mô hình'.",
+  "du_lieu_huan_luyen": "UIT-VSFC (16.175 câu phản hồi tiếng Việt của sinh viên: 11.426 train / 1.583 dev / 3.166 test)",
+  "ngay_huan_luyen": "Chưa cập nhật (ví dụ: 2026-04-15)",
+  "phien_ban": "v2.0",
+  "cam_xuc": {
+    "ten_mo_hinh": "PhoBERT-base (tinh chỉnh trên UIT-VSFC)",
+    "accuracy": null,
+    "macro_f1": null,
+    "nhan": ["Tiêu cực", "Trung tính", "Tích cực"],
+    "f1_tung_lop": {
+      "Tiêu cực": null,
+      "Trung tính": null,
+      "Tích cực": null
+    },
+    "ma_tran_nham_lan": [
+      [null, null, null],
+      [null, null, null],
+      [null, null, null]
+    ]
+  },
+  "chu_de": {
+    "ten_mo_hinh": "PhoBERT-base (tinh chỉnh trên UIT-VSFC)",
+    "accuracy": null,
+    "macro_f1": null,
+    "nhan": ["Giảng viên", "Chương trình đào tạo", "Cơ sở vật chất", "Khác"],
+    "f1_tung_lop": {
+      "Giảng viên": null,
+      "Chương trình đào tạo": null,
+      "Cơ sở vật chất": null,
+      "Khác": null
+    },
+    "ma_tran_nham_lan": [
+      [null, null, null, null],
+      [null, null, null, null],
+      [null, null, null, null],
+      [null, null, null, null]
+    ]
+  },
+  "gioi_han_da_biet": [
+    "Lớp 'Trung tính' trong UIT-VSFC có tỉ lệ mẫu ít (~4%) nên F1 thường thấp hơn lớp Tiêu cực và Tích cực.",
+    "Câu phản hồi không dấu tiếng Việt, viết tắt lạ hoặc tiếng lóng mới có thể làm giảm độ tin cậy (hệ thống tự gắn nhãn 'Cần xem lại' khi xác suất < NGUONG_TIN_CAY).",
+    "PhoBERT cắt độ dài tối đa 96 token; các câu quá dài chỉ được xét phần đầu câu.",
+    "Các câu mỉa mai (sarcasm) hoặc chứa nhiều ý trái chiều không có liên từ rõ ràng có thể gây nhầm nhãn.",
+    "Kết quả phân loại tự động chỉ mang tính tham khảo hỗ trợ tổng hợp khảo sát, cần đối chiếu phản hồi gốc trước khi ra quyết định quản lý."
+  ]
+}

@@ -17,6 +17,7 @@ RUN pip install -r requirements.txt
 COPY app ./app
 COPY scripts/do_thoi_gian.py scripts/tao_du_lieu_demo.py ./scripts/
 COPY data/tu_soan_100_chot.csv ./data/
+COPY models/thong_tin_mo_hinh.json ./app/resources/thong_tin_mo_hinh.json
 RUN useradd --create-home appuser \
     && mkdir -p /srv/models /srv/storage/analyses /tmp/matplotlib \
     && chown -R appuser /srv /tmp/matplotlib
