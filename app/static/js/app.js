@@ -38,6 +38,11 @@
       dung_nhan_da_sua: false,
     },
     reviewMode: "tat_ca",
+    reviewFocusIdx: 0,
+    reviewLabels: {
+      cam_xuc: ["Tiêu cực", "Trung tính", "Tích cực"],
+      chu_de: ["Giảng viên", "Chương trình đào tạo", "Cơ sở vật chất", "Khác"],
+    },
     rankTab: "giang_vien",
     rankSort: { key: "ti_le_tieu_cuc_thuc", dir: "desc" },
     rowsPage: { offset: 0, limit: 30, q: "", total: 0 },
@@ -1203,10 +1208,8 @@
       const data = await API.getReviewQueue(state.analysisId, { mode: state.reviewMode, limit: 100 });
       $("review-summary").textContent =
         `Tổng cần duyệt: ${FMT_INT.format(data.tong)} · Chưa sửa: ${FMT_INT.format(data.chua_sua)} · Đã sửa: ${FMT_INT.format(data.da_sua)}`;
-      const labels = (state.dashboard && state.dashboard.nhan_chuan) || {
-        cam_xuc: ["Tiêu cực", "Trung tính", "Tích cực"],
-        chu_de: ["Giảng viên", "Chương trình đào tạo", "Cơ sở vật chất", "Khác"],
-      };
+      const labels = (state.dashboard && state.dashboard.nhan_chuan) || state.reviewLabels;
+      state.reviewLabels = labels;
       const tbody = $("review-tbody");
       if (!data.danh_sach.length) {
         tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:22px">Không có câu nào trong danh sách duyệt theo bộ lọc này.</td></tr>`;
@@ -1266,10 +1269,67 @@
           }
         });
       });
+      tbody.querySelectorAll("tr[data-ridx]").forEach((tr) => {
+        tr.addEventListener("click", () => setReviewFocusRow(Number(tr.dataset.ridx)));
+      });
+      setReviewFocusRow(Math.min(state.reviewFocusIdx, Math.max(0, data.danh_sach.length - 1)));
     } catch (e) {
       showErr("review-err", e.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  function setReviewFocusRow(idx) {
+    const rows = Array.from(document.querySelectorAll("#review-tbody tr[data-ridx]"));
+    if (!rows.length) {
+      state.reviewFocusIdx = 0;
+      return;
+    }
+    const clamped = ((idx % rows.length) + rows.length) % rows.length;
+    state.reviewFocusIdx = clamped;
+    rows.forEach((tr, i) => tr.classList.toggle("review-active-row", i === clamped));
+    rows[clamped].scrollIntoView({ block: "nearest" });
+  }
+
+  function handleReviewShortcut(e) {
+    if (state.view !== "review") return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!$("modal-backdrop").classList.contains("hidden")) return;
+    if ($("review-content").classList.contains("hidden")) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+    const rows = Array.from(document.querySelectorAll("#review-tbody tr[data-ridx]"));
+    if (!rows.length) return;
+    const tr = rows[state.reviewFocusIdx] || rows[0];
+    const key = (e.key || "").toLowerCase();
+
+    const cxMap = { "1": 0, "2": 1, "3": 2 };
+    const cdMap = { q: 0, w: 1, e: 2, r: 3 };
+    if (key in cxMap) {
+      const val = state.reviewLabels.cam_xuc[cxMap[key]];
+      const sel = tr.querySelector(".rv-cx");
+      if (sel && val) {
+        e.preventDefault();
+        sel.value = val;
+      }
+    } else if (key in cdMap) {
+      const val = state.reviewLabels.chu_de[cdMap[key]];
+      const sel = tr.querySelector(".rv-cd");
+      if (sel && val) {
+        e.preventDefault();
+        sel.value = val;
+      }
+    } else if (e.key === "Enter") {
+      const btn = tr.querySelector(".rv-save-btn");
+      if (btn && !btn.disabled) {
+        e.preventDefault();
+        btn.click();
+      }
+    } else if (key === "n") {
+      e.preventDefault();
+      setReviewFocusRow(state.reviewFocusIdx + 1);
     }
   }
 
@@ -1899,7 +1959,9 @@
       if (e.key === "Escape") {
         $("modal-backdrop").classList.add("hidden");
         closeSidebar();
+        return;
       }
+      handleReviewShortcut(e);
     });
 
     if ($("btn-srv-refresh")) {

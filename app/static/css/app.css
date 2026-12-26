@@ -906,6 +906,37 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .data-table tr.clickable-row { cursor: pointer; }
 .data-table td.num, .data-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .data-table tr.muted-row td { color: var(--muted); background: #fafbfd; }
+.data-table tr.review-active-row td { background: var(--acc-soft); }
+.data-table tr.review-active-row td:first-child { box-shadow: inset 3.5px 0 0 var(--acc); }
+
+.shortcut-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.shortcut-title { font-weight: 700; color: var(--acc); }
+.shortcut-sep { color: var(--line-strong); }
+.shortcut-bar kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  margin-right: 3px;
+}
 
 /* Key-value summary list (Reports) */
 .kv-list {
