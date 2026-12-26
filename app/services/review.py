@@ -13,6 +13,7 @@ from pathlib import Path
 import pandas as pd
 
 from app.predictor import LABELS
+from app.services.config_store import get_runtime_config
 from app.services.storage import get_corrections_file
 
 DEFAULT_CORRECTIONS_PATH = get_corrections_file()
@@ -164,8 +165,9 @@ def build_review_queue(
     """
     Xây dựng hàng đợi duyệt gồm các câu có độ tin cậy thấp (< low_conf) hoặc tiêu cực mạnh (>= strong_neg).
     """
-    lc = DEFAULT_LOW_CONF if low_conf is None else low_conf
-    sn = DEFAULT_STRONG_NEG if strong_neg is None else strong_neg
+    cfg = get_runtime_config()
+    lc = float(cfg["review_low_conf"]) if low_conf is None else low_conf
+    sn = float(cfg["review_strong_neg"]) if strong_neg is None else strong_neg
     if rows_df.empty:
         return {"tong": 0, "chua_sua": 0, "da_sua": 0, "nguong_tin_cay": lc, "nguong_tieu_cuc": sn, "danh_sach": []}
 

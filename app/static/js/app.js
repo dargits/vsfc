@@ -455,6 +455,22 @@
     $("ratio-neu").style.width = `${neuPct}%`;
     $("ratio-pos").style.width = `${posPct}%`;
 
+    const qStrip = $("quality-strip");
+    if (qStrip) {
+      const nLow = tq.so_can_xem_lai || 0;
+      const nNoAcc = tq.so_khong_dau || 0;
+      const thrPct = Math.round(((d.nguong && d.nguong.nguong_tin_cay) || 0.6) * 100);
+      qStrip.classList.toggle("hidden", nLow === 0 && nNoAcc === 0);
+      if ($("btn-go-review-low")) {
+        $("btn-go-review-low").textContent = `Cần xem lại (< ${thrPct}%): ${FMT_INT.format(nLow)} câu → Mở hàng đợi duyệt`;
+        $("btn-go-review-low").classList.toggle("hidden", nLow === 0);
+      }
+      if ($("chip-unaccented")) {
+        $("chip-unaccented").textContent = `Câu không dấu: ${FMT_INT.format(nNoAcc)}`;
+        $("chip-unaccented").classList.toggle("hidden", nNoAcc === 0);
+      }
+    }
+
     AppCharts.renderTopicStacked("chart-topic", d.theo_chu_de, d.nhan_chuan);
 
     const hasTrend = d.xu_huong_hoc_ky && d.xu_huong_hoc_ky.length >= 2;
@@ -608,10 +624,14 @@
                 ${r.cac_y.map((c) => `<div style="margin-top:2px">• "${esc(c.van_ban)}" → ${esc(c.cam_xuc)} / ${esc(c.chu_de)}</div>`).join("")}
                </div>`
             : "";
+        const flags = [];
+        if (r.can_xem_lai) flags.push(`<span class="chip" style="background:#fffbeb;color:#854d0e;border:1px solid #f0cf7b">${esc(r.nhan_kiem_tra || "Cần xem lại")}</span>`);
+        if (r.khong_dau) flags.push(`<span class="chip chip-neu">Không dấu</span>`);
         return `<tr>
           <td>
             <div>${esc(r.y_kien)}</div>
             ${metaParts.length ? `<div class="muted" style="font-size:11.5px;margin-top:2px">${esc(metaParts.join(" · "))}</div>` : ""}
+            ${flags.length ? `<div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap">${flags.join("")}</div>` : ""}
             ${multiHtml}
           </td>
           <td>${chipHtml(r.cam_xuc)}</td>
@@ -735,7 +755,8 @@
         split: $("chk-split").checked,
       });
       $("single-result").classList.remove("hidden");
-      $("res-cx-chip").innerHTML = chipHtml(r.cam_xuc);
+      const lowBadge = r.can_xem_lai ? ` <span class="chip" style="background:#fffbeb;color:#854d0e;border:1px solid #f0cf7b">${esc(r.nhan_kiem_tra || "Cần xem lại")}</span>` : "";
+      $("res-cx-chip").innerHTML = chipHtml(r.cam_xuc) + lowBadge;
       $("res-cd-chip").innerHTML = chipHtml(r.chu_de);
       renderProbBars("res-cx-bars", r.cam_xuc_xac_suat);
       renderProbBars("res-cd-bars", r.chu_de_xac_suat);
@@ -1527,6 +1548,9 @@
     );
     if ($("btn-gq-open")) {
       $("btn-gq-open").addEventListener("click", () => switchView("upload"));
+    }
+    if ($("btn-go-review-low")) {
+      $("btn-go-review-low").addEventListener("click", () => switchView("review"));
     }
 
     const filterMap = [

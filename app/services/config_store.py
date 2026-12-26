@@ -38,7 +38,7 @@ def _env_defaults() -> dict[str, Any]:
         "max_rows": int(os.environ.get("MAX_ROWS", 5000)),
         "max_analyses": int(os.environ.get("MAX_ANALYSES", 20)),
         "batch_size": int(os.environ.get("BATCH_SIZE", 48)),
-        "review_low_conf": float(os.environ.get("REVIEW_LOW_CONF", 0.6)),
+        "review_low_conf": float(os.environ.get("NGUONG_TIN_CAY", os.environ.get("REVIEW_LOW_CONF", 0.6))),
         "review_strong_neg": float(os.environ.get("REVIEW_STRONG_NEG", 0.85)),
         "admin_emails": admins,
     }

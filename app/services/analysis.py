@@ -34,9 +34,18 @@ DEFAULT_ALERT_DELTA_PP = float(os.environ.get("ALERT_DELTA_PP", 15.0))
 DEFAULT_BATCH_SIZE = int(os.environ.get("BATCH_SIZE", 48))
 
 _VALID_TEXT_RE = re.compile(r"[0-9A-Za-zÀ-ỹđĐ]")
+_VI_ACCENT_RE = re.compile(r"[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]", re.IGNORECASE)
 NEG_LABEL = LABELS["cam_xuc"][0]   # "Tiêu cực"
 NEU_LABEL = LABELS["cam_xuc"][1]   # "Trung tính"
 POS_LABEL = LABELS["cam_xuc"][2]   # "Tích cực"
+LOW_CONF_LABEL = "Cần xem lại"
+
+
+def is_unaccented_text(text: str) -> bool:
+    """Trả về True nếu câu có từ 2 từ chữ cái trở lên nhưng hoàn toàn không có dấu tiếng Việt."""
+    s = (text or "").strip()
+    words = re.findall(r"[A-Za-zÀ-ỹđĐ]+", s)
+    return len(words) >= 2 and not bool(_VI_ACCENT_RE.search(s))
 
 ROW_COLUMNS = [
     "row_id",
@@ -312,6 +321,16 @@ def compute_dashboard(
     valid_base = rows_df[rows_df["hop_le"].astype(str).str.lower().isin(("true", "1", "yes"))]
     so_cau_nhieu_y = int(valid_base["nhieu_y"].astype(str).str.lower().isin(("true", "1", "yes")).sum()) if not valid_base.empty else 0
 
+    low_conf_thr = float(cfg["review_low_conf"])
+    if total_units:
+        cx_c = pd.to_numeric(units["cam_xuc_do_tin_cay"], errors="coerce").fillna(0.0)
+        cd_c = pd.to_numeric(units["chu_de_do_tin_cay"], errors="coerce").fillna(0.0)
+        so_can_xem_lai = int(((cx_c < low_conf_thr) | (cd_c < low_conf_thr)).sum())
+        so_khong_dau = int(units["y_kien"].astype(str).map(is_unaccented_text).sum())
+    else:
+        so_can_xem_lai = 0
+        so_khong_dau = 0
+
     return {
         "id": meta["id"],
         "ten_tep": meta.get("ten_tep", ""),
@@ -327,6 +346,7 @@ def compute_dashboard(
             "min_n": min_n_val,
             "ti_le_tieu_cuc_canh_bao": neg_thr,
             "muc_tang_diem_pt_canh_bao": delta_thr,
+            "nguong_tin_cay": low_conf_thr,
         },
         "tong_quan": {
             "so_dong": int(meta.get("so_dong", len(rows_df))),
@@ -334,6 +354,8 @@ def compute_dashboard(
             "so_dong_bo_qua": int(meta.get("so_dong_bo_qua", len(rows_df) - len(valid_base))),
             "so_y_kien": total_units,
             "so_cau_nhieu_y": so_cau_nhieu_y,
+            "so_can_xem_lai": so_can_xem_lai,
+            "so_khong_dau": so_khong_dau,
             "che_do": che_do,
             "cam_xuc_dem": cx_counts,
             "cam_xuc_ti_le": cx_pcts,

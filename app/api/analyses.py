@@ -11,7 +11,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Upload
 from pydantic import BaseModel
 
 from app.api.auth import get_current_user
-from app.services.analysis import AnalysisStore, build_units_df, compute_dashboard
+from app.services.analysis import AnalysisStore, LOW_CONF_LABEL, build_units_df, compute_dashboard, is_unaccented_text
 from app.services.config_store import get_runtime_config, is_demo_mode
 from app.services.gsheets import fetch_google_sheet_csv
 from app.services.io_files import ALL_ROLES, guess_columns, read_tabular_bytes
@@ -384,10 +384,14 @@ def get_analysis_rows(
     for cl in clauses:
         clauses_by_row.setdefault(int(cl["row_id"]), []).append(cl)
 
+    low_conf_thr = float(get_runtime_config()["review_low_conf"])
     items = []
     for rec in page.to_dict("records"):
         rid = int(rec["row_id"])
         is_multi = str(rec.get("nhieu_y", "")).lower() in ("true", "1", "yes")
+        cx_c = float(rec.get("cam_xuc_do_tin_cay", 0.0))
+        cd_c = float(rec.get("chu_de_do_tin_cay", 0.0))
+        can_xem_lai = (cx_c < low_conf_thr) or (cd_c < low_conf_thr)
         items.append({
             "row_id": rid,
             "y_kien": rec["y_kien"],
@@ -396,9 +400,12 @@ def get_analysis_rows(
             "khoa": rec.get("khoa", ""),
             "hoc_ky": rec.get("hoc_ky", ""),
             "cam_xuc": rec["cam_xuc"],
-            "cam_xuc_do_tin_cay": float(rec.get("cam_xuc_do_tin_cay", 0.0)),
+            "cam_xuc_do_tin_cay": cx_c,
             "chu_de": rec["chu_de"],
-            "chu_de_do_tin_cay": float(rec.get("chu_de_do_tin_cay", 0.0)),
+            "chu_de_do_tin_cay": cd_c,
+            "can_xem_lai": can_xem_lai,
+            "nhan_kiem_tra": LOW_CONF_LABEL if can_xem_lai else "",
+            "khong_dau": is_unaccented_text(rec["y_kien"]),
             "nhieu_y": is_multi,
             "cac_y": clauses_by_row.get(rid, []) if (is_multi and che_do == "cau") else [],
         })
