@@ -11,6 +11,7 @@ Các bước (theo thứ tự):
   6. Bỏ ký tự đặc biệt, gom khoảng trắng
   7. Tách từ tiếng Việt (underthesea): "giảng viên" -> "giảng_viên"
 """
+import os
 import re
 import unicodedata
 
@@ -35,7 +36,32 @@ ABBREV = {
     "mik": "mình", "mk": "mình", "nhìu": "nhiều", "bít": "biết",
     "thik": "thích", "dzậy": "vậy", "zậy": "vậy",
 }
+
+ABBREV_V2 = {
+    **ABBREV,
+    "e": "em",
+    "z": "vậy", "zị": "vậy", "dzị": "vậy", "v": "vậy",
+    "kh": "không", "hem": "không", "hông": "không", "hổng": "không",
+    "thui": "thôi",
+    "cx": "cũng", "cg": "cũng",
+    "bt": "bình thường",
+    "ns": "nói", "nch": "nói chuyện",
+    "trc": "trước",
+    "ntn": "như thế nào",
+    "lm": "làm",
+    "vd": "ví dụ",
+    "ib": "nhắn tin", "rep": "trả lời",
+    "iu": "yêu", "thw": "thương",
+    "ktx": "ký túc xá",
+    "đkhp": "đăng ký học phần", "hp": "học phần",
+    "hd": "hướng dẫn", "nd": "nội dung", "btl": "bài tập lớn",
+    "kì": "kỳ", "kĩ": "kỹ",
+    "deadline": "hạn nộp",
+}
+
 _ABBREV_RE = re.compile(r"(?<![\wà-ỹđ])(" + "|".join(sorted(map(re.escape, ABBREV), key=len, reverse=True)) + r")(?![\wà-ỹđ])")
+_ABBREV_V2_RE = re.compile(r"(?<![\wà-ỹđ])(" + "|".join(sorted(map(re.escape, ABBREV_V2), key=len, reverse=True)) + r")(?![\wà-ỹđ])")
+_NUM_PHUT_RE = re.compile(r"(?<![\wà-ỹđ])(\d+)p(?![\wà-ỹđ])")
 
 _ANON_RE = re.compile(r"wzjwz\d*")
 _REPEAT_RE = re.compile(r"([a-zà-ỹđ])\1{2,}")
@@ -60,8 +86,12 @@ def replace_anon(text: str) -> str:
 def reduce_repeat(text: str) -> str:
     return _REPEAT_RE.sub(r"\1", text)
 
-def expand_abbrev(text: str) -> str:
-    return _ABBREV_RE.sub(lambda m: ABBREV[m.group(1)], text)
+def expand_abbrev(text: str, version: str | None = None) -> str:
+    ver = (version or os.environ.get("ABBREV_VERSION", "v2")).strip().lower()
+    if ver == "v1":
+        return _ABBREV_RE.sub(lambda m: ABBREV[m.group(1)], text)
+    text = _NUM_PHUT_RE.sub(r"\1 phút", text)
+    return _ABBREV_V2_RE.sub(lambda m: ABBREV_V2[m.group(1)], text)
 
 def remove_special(text: str) -> str:
     return _SPACE_RE.sub(" ", _SPECIAL_RE.sub(" ", text)).strip()
@@ -75,9 +105,12 @@ STEPS = [
     ("6. Bỏ ký tự đặc biệt", remove_special),
 ]
 
-def clean_text(text: str) -> str:
+def clean_text(text: str, abbrev_version: str | None = None) -> str:
     for _, fn in STEPS:
-        text = fn(text)
+        if fn is expand_abbrev:
+            text = expand_abbrev(text, version=abbrev_version)
+        else:
+            text = fn(text)
     return text
 
 
@@ -97,9 +130,9 @@ def segment(text: str) -> str:
     parts = [seg(p.strip()) if p.strip() else "" for p in text.split(NAME_TOKEN)]
     return f" {NAME_TOKEN} ".join(parts).strip().replace("  ", " ")
 
-def preprocess(text: str) -> str:
+def preprocess(text: str, abbrev_version: str | None = None) -> str:
     """Toàn bộ quy trình: làm sạch + tách từ. Dùng cho cả huấn luyện và ứng dụng web."""
-    return segment(clean_text(text))
+    return segment(clean_text(text, abbrev_version=abbrev_version))
 
 
 if __name__ == "__main__":

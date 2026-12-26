@@ -8,6 +8,7 @@ services:
       RESULTS_DIR: /srv/outputs/analyses
       MODEL_CAM_XUC: ${MODEL_CAM_XUC:-}
       MODEL_CHU_DE: ${MODEL_CHU_DE:-}
+      ABBREV_VERSION: ${ABBREV_VERSION:-v2}
       MAX_FILE_MB: ${MAX_FILE_MB:-5}
       MAX_ROWS: ${MAX_ROWS:-5000}
       MIN_N: ${MIN_N:-10}
